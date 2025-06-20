@@ -5,7 +5,7 @@ import { IoWifiSharp } from 'react-icons/io5'; // Importing Wi-Fi icon
 const apiUrl = import.meta.env.VITE_API_URL;
 
 const AutomaticFeederDashboard = () => {
-  const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected , alertMessage} = useContext(MqttContext);
+  const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
 
   const [mode, setMode] = useState('auto');
   // Separate states for auto and manual modes
@@ -26,12 +26,12 @@ const AutomaticFeederDashboard = () => {
   const [lastKnownFeedRate, setLastKnownFeedRate] = useState(DEFAULT_FEED_RATE);
   const [lastKnownSprinkleRate, setLastKnownSprinkleRate] = useState(DEFAULT_SPRINKLE_RATE);
   const [activeAutoSchedules, setActiveAutoSchedules] = useState([]);
-  
-
-  
 
 
-  
+
+
+
+
   useEffect(() => {
     if (!client || !isConnected) return;
 
@@ -39,6 +39,8 @@ const AutomaticFeederDashboard = () => {
     client.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
     client.subscribe("auto_feeder/BFL_FdtryA001/mode/status");
     client.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
+
+
 
 
 
@@ -87,7 +89,7 @@ const AutomaticFeederDashboard = () => {
       return () => clearTimeout(timer);
     }
   }, [receivedWifiStatus]);
-  
+
 
   useEffect(() => {
     if (receivedAutoData && receivedAutoData.feedRate && receivedAutoData.sprinkleRate) {
@@ -96,54 +98,54 @@ const AutomaticFeederDashboard = () => {
     }
   }, [receivedAutoData]);
 
-const handleSetMode = (newMode) => {
-  const now = new Date();
+  const handleSetMode = (newMode) => {
+    const now = new Date();
 
-  // 🚫 Block switching to manual if any auto schedule is still running
-  if (newMode === "manual") {
-    const isAutoCycleRunning = activeAutoSchedules.some(s => {
-      if (!s.start || !s.end) return false;
+    // 🚫 Block switching to manual if any auto schedule is still running
+    if (newMode === "manual") {
+      const isAutoCycleRunning = activeAutoSchedules.some(s => {
+        if (!s.start || !s.end) return false;
 
-      const [startH, startM] = s.start.split(':').map(Number);
-      const [endH, endM] = s.end.split(':').map(Number);
+        const [startH, startM] = s.start.split(':').map(Number);
+        const [endH, endM] = s.end.split(':').map(Number);
 
-      const startTime = new Date(now);
-      const endTime = new Date(now);
+        const startTime = new Date(now);
+        const endTime = new Date(now);
 
-      startTime.setHours(startH, startM, 0, 0);
-      endTime.setHours(endH, endM, 0, 0);
+        startTime.setHours(startH, startM, 0, 0);
+        endTime.setHours(endH, endM, 0, 0);
 
-      // Handle overnight schedule (e.g., 22:00 to 01:00)
-      if (endTime <= startTime) {
-        if (now >= startTime) {
-          endTime.setDate(endTime.getDate() + 1); // crosses midnight
-        } else {
-          startTime.setDate(startTime.getDate() - 1);
+        // Handle overnight schedule (e.g., 22:00 to 01:00)
+        if (endTime <= startTime) {
+          if (now >= startTime) {
+            endTime.setDate(endTime.getDate() + 1); // crosses midnight
+          } else {
+            startTime.setDate(startTime.getDate() - 1);
+          }
         }
+
+        return now >= startTime && now < endTime;
+      });
+
+      if (isAutoCycleRunning) {
+        alert(alertmessage);
+        return;
       }
-
-      return now >= startTime && now < endTime;
-    });
-
-    if (isAutoCycleRunning) {
-      alert(alertmessage);
-      return;
     }
-  }
 
-  // 🚫 Block switching to auto if a manual cycle is still running (no stop time yet)
-  if (newMode === "auto") {
-    const lastManual = manualLog[manualLog.length - 1];
-    if (lastManual && !lastManual.manual_end_time) {
-      alert(alertmessage);
-      return;
+    // 🚫 Block switching to auto if a manual cycle is still running (no stop time yet)
+    if (newMode === "auto") {
+      const lastManual = manualLog[manualLog.length - 1];
+      if (lastManual && !lastManual.manual_end_time) {
+        alert(alertmessage);
+        return;
+      }
     }
-  }
 
-  // ✅ Safe to switch
-  setMode(newMode);
-  publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', JSON.stringify({ mode: newMode }));
-};
+    // ✅ Safe to switch
+    setMode(newMode);
+    publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', newMode );
+  };
 
 
 
@@ -156,7 +158,7 @@ const handleSetMode = (newMode) => {
         setAutoFeedRate(feedRate);
         setLastKnownFeedRate(feedRate);
 
-        
+
       }
 
       if (sprinkleRate) {
@@ -308,68 +310,68 @@ const handleSetMode = (newMode) => {
       <div className="w-full space-y-6 mt-8">
 
         {/* Status Indicator on LEFT */}
-{/* Top Section: Mobile = vertical | Tablet+ = overlayed absolute */}
-<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 relative w-full">
+        {/* Top Section: Mobile = vertical | Tablet+ = overlayed absolute */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 relative w-full">
 
-  {/* Status & Wi-Fi Row (only mobile) */}
-  <div className="flex justify-between sm:block">
-    {/* Status Indicator on LEFT */}
-    <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
-      <span
-        className={`w-3 h-3 rounded-full ${cycleStatus === "complete"
-          ? "bg-green-600"
-          : cycleStatus === "incomplete"
-            ? "bg-red-600"
-            : "bg-yellow-500"
-          }`}
-        title={`Cycle Status: ${cycleStatus}`}
-      />
-      <span className="text-sm font-semibold text-gray-700 capitalize">{cycleStatus}</span>
-    </div>
+          {/* Status & Wi-Fi Row (only mobile) */}
+          <div className="flex justify-between sm:block">
+            {/* Status Indicator on LEFT */}
+            <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
+              <span
+                className={`w-3 h-3 rounded-full ${cycleStatus === "complete"
+                  ? "bg-green-600"
+                  : cycleStatus === "incomplete"
+                    ? "bg-red-600"
+                    : "bg-yellow-500"
+                  }`}
+                title={`Cycle Status: ${cycleStatus}`}
+              />
+              <span className="text-sm font-semibold text-gray-700 capitalize">{cycleStatus}</span>
+            </div>
 
-    {/* Wi-Fi Status (mobile right side) */}
-    <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow sm:hidden">
-      <IoWifiSharp
-        className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
-      />
-      <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
-    </div>
-  </div>
+            {/* Wi-Fi Status (mobile right side) */}
+            <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow sm:hidden">
+              <IoWifiSharp
+                className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
+              />
+              <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
+            </div>
+          </div>
 
-  {/* Mode Switch */}
-  <div className="flex flex-col sm:flex-row sm:items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3 w-full">
-    <span className="text-base font-medium text-gray-700 text-center sm:text-left">Select Mode:</span>
+          {/* Mode Switch */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3 w-full">
+            <span className="text-base font-medium text-gray-700 text-center sm:text-left">Select Mode:</span>
 
-    <div className="inline-flex bg-gray-100 rounded-full p-1.5 self-center sm:self-auto">
-      <button
-        onClick={() => handleSetMode('auto')}
-        className={`px-5 py-2 text-base rounded-full transition-all duration-200 ${mode === 'auto'
-          ? 'bg-blue-600 text-white shadow-md'
-          : 'text-gray-700 hover:bg-gray-200'
-          }`}
-      >
-        Auto
-      </button>
-      <button
-        onClick={() => handleSetMode('manual')}
-        className={`px-5 py-2 text-base rounded-full transition-all duration-200 ${mode === 'manual'
-          ? 'bg-blue-600 text-white shadow-md'
-          : 'text-gray-700 hover:bg-gray-200'
-          }`}
-      >
-        Manual
-      </button>
-    </div>
+            <div className="inline-flex bg-gray-100 rounded-full p-1.5 self-center sm:self-auto">
+              <button
+                onClick={() => handleSetMode('auto')}
+                className={`px-5 py-2 text-base rounded-full transition-all duration-200 ${mode === 'auto'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-700 hover:bg-gray-200'
+                  }`}
+              >
+                Auto
+              </button>
+              <button
+                onClick={() => handleSetMode('manual')}
+                className={`px-5 py-2 text-base rounded-full transition-all duration-200 ${mode === 'manual'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-gray-700 hover:bg-gray-200'
+                  }`}
+              >
+                Manual
+              </button>
+            </div>
 
-    {/* Wi-Fi Status (desktop only) */}
-    <div className="hidden sm:flex absolute right-4 items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
-      <IoWifiSharp
-        className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
-      />
-      <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
-    </div>
-  </div>
-</div>
+            {/* Wi-Fi Status (desktop only) */}
+            <div className="hidden sm:flex absolute right-4 items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
+              <IoWifiSharp
+                className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
+              />
+              <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
+            </div>
+          </div>
+        </div>
 
 
         {/* Auto Controls */}
