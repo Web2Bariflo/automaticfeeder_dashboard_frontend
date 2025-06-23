@@ -28,10 +28,6 @@ const AutomaticFeederDashboard = () => {
   const [activeAutoSchedules, setActiveAutoSchedules] = useState([]);
 
 
-
-
-
-
   useEffect(() => {
     if (!client || !isConnected) return;
 
@@ -39,11 +35,6 @@ const AutomaticFeederDashboard = () => {
     client.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
     client.subscribe("auto_feeder/BFL_FdtryA001/mode/status");
     client.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
-
-
-
-
-
 
     // Define message handler
     const messageHandler = (topic, payload) => {
@@ -74,21 +65,17 @@ const AutomaticFeederDashboard = () => {
   }
 
   // Effect to handle Wi-Fi status updates
-  useEffect(() => {
-    if (!receivedWifiStatus) return;
-
-    // When we get a new alive message
-    if (receivedWifiStatus.status === "alive") {
-      setWifiStatus("alive");
-
-      // Set a timeout to mark as disconnected if no new message arrives
-      const timer = setTimeout(() => {
-        setWifiStatus("Disconnected");
-      }, 3000);
-
-      return () => clearTimeout(timer);
-    }
-  }, [receivedWifiStatus]);
+useEffect(() => {
+  if (!receivedWifiStatus || receivedWifiStatus.status !== "alive") {
+    setWifiStatus("Disconnected");
+    return;
+  }
+  setWifiStatus("alive");
+  const timer = setTimeout(() => {
+    setWifiStatus("Disconnected");
+  }, 3000);
+  return () => clearTimeout(timer);
+}, [receivedWifiStatus]);
 
 
   useEffect(() => {
@@ -148,8 +135,6 @@ const AutomaticFeederDashboard = () => {
   };
 
 
-
-
   useEffect(() => {
     if (receivedAutoData) {
       const { feedRate, sprinkleRate } = receivedAutoData;
@@ -157,7 +142,6 @@ const AutomaticFeederDashboard = () => {
       if (feedRate) {
         setAutoFeedRate(feedRate);
         setLastKnownFeedRate(feedRate);
-
 
       }
 
@@ -191,6 +175,7 @@ const AutomaticFeederDashboard = () => {
         duration: Math.round(duration)
       };
     });
+    
 
     publishMessage(
       'auto_feeder/BFL_FdtryA001/mode/switch',

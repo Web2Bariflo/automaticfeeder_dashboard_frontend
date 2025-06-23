@@ -33,7 +33,7 @@ export const MqttProvider = ({ children }) => {
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
     });
 
-    mqttClient.on("message", (topic, payload) => {
+    mqttClient.on("message", (topic, payload , packet) => {
       const message = payload.toString();
       setMessages((prev) => [...prev, { topic, message }]);
 
@@ -55,6 +55,8 @@ export const MqttProvider = ({ children }) => {
           console.error("❌ Failed to parse JSON from topic/subscribe/data", error);
         }
       }
+
+      if (packet.retain) return;
 
       // ✅ Process Wi-Fi status
       if (topic === "auto_feeder/BFL_FdtryA001/system/alive") {
