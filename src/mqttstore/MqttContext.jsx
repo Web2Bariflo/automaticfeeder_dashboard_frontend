@@ -26,8 +26,8 @@ export const MqttProvider = ({ children }) => {
       setIsConnected(true);
 
       // ✅ Subscribe to all required topics
-      mqttClient.subscribe("123/data");
-      mqttClient.subscribe("topic/subscribe/data");
+      // mqttClient.subscribe("123/data");
+      // mqttClient.subscribe("topic/subscribe/data");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/auto/status");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
