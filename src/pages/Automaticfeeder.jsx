@@ -26,6 +26,7 @@ const AutomaticFeederDashboard = () => {
   const [lastKnownFeedRate, setLastKnownFeedRate] = useState(DEFAULT_FEED_RATE);
   const [lastKnownSprinkleRate, setLastKnownSprinkleRate] = useState(DEFAULT_SPRINKLE_RATE);
   const [activeAutoSchedules, setActiveAutoSchedules] = useState([]);
+  const [autostatus, setAutoStatus] = useState("unknown")
 
 
   useEffect(() => {
@@ -45,6 +46,9 @@ const AutomaticFeederDashboard = () => {
       } else if (topic === "auto_feeder/BFL_FdtryA001/system/alert") {
         console.log("🚨 Alert:", message);
         setAlertMessage(message);
+      } else if (topic === "auto_feeder/BFL_FdtryA001/auto/status") {
+        console.log( message);
+        setAutoStatus(message);
       }
     };
     client.on("message", messageHandler);
@@ -65,17 +69,17 @@ const AutomaticFeederDashboard = () => {
   }
 
   // Effect to handle Wi-Fi status updates
-useEffect(() => {
-  if (!receivedWifiStatus || receivedWifiStatus.status !== "alive") {
-    setWifiStatus("Disconnected");
-    return;
-  }
-  setWifiStatus("alive");
-  const timer = setTimeout(() => {
-    setWifiStatus("Disconnected");
-  }, 3000);
-  return () => clearTimeout(timer);
-}, [receivedWifiStatus]);
+  useEffect(() => {
+    if (!receivedWifiStatus || receivedWifiStatus.status !== "alive") {
+      setWifiStatus("Disconnected");
+      return;
+    }
+    setWifiStatus("alive");
+    const timer = setTimeout(() => {
+      setWifiStatus("Disconnected");
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [receivedWifiStatus]);
 
 
   useEffect(() => {
@@ -110,7 +114,6 @@ useEffect(() => {
             startTime.setDate(startTime.getDate() - 1);
           }
         }
-
         return now >= startTime && now < endTime;
       });
 
@@ -131,7 +134,7 @@ useEffect(() => {
 
     // ✅ Safe to switch
     setMode(newMode);
-    publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', newMode );
+    publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', newMode);
   };
 
 
@@ -153,8 +156,11 @@ useEffect(() => {
   }, [receivedAutoData]);
 
   const handleSetSchedule = () => {
-    const usedFeedRate = autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
-    const usedSprinkleRate = autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
+    const usedFeedRate =
+      autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+
+    const usedSprinkleRate =
+      autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
 
     const enrichedSchedule = schedule.map(s => {
       const [startH, startM] = s.start.split(':').map(Number);
@@ -175,17 +181,14 @@ useEffect(() => {
         duration: Math.round(duration)
       };
     });
-    
 
-    publishMessage(
-      'auto_feeder/BFL_FdtryA001/mode/switch',
-      JSON.stringify({
-        schedule: enrichedSchedule,
-        feed_rate: usedFeedRate,
-        sprinkle_rate: usedSprinkleRate
-      })
-    );
+    // 🟢 Publish each schedule entry
+    enrichedSchedule.forEach(s => {
+      const message = `${s.start},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+      publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
+    });
 
+    // 🟢 Log and persist
     const logs = enrichedSchedule.map(s => ({
       auto_start_time: s.start,
       auto_end_time: s.end,
@@ -195,14 +198,14 @@ useEffect(() => {
     }));
 
     setAutoLog(prev => [...prev, ...logs]);
-    setActiveAutoSchedules(enrichedSchedule); // Save enriched schedule
-
+    setActiveAutoSchedules(enrichedSchedule);
 
     const timeFieldsFilled = schedule.every(s => s.start && s.end);
     if (timeFieldsFilled) {
       setShouldSubmitAutoLog(true);
     }
   };
+
 
   useEffect(() => {
     if (!shouldSubmitAutoLog) return;
@@ -231,7 +234,7 @@ useEffect(() => {
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
     // Publish the raw cmd value ("start" or "stop") directly to MQTT
-    publishMessage('auto_feeder/BFL_FdtryA001/manual/contro', cmd);
+    publishMessage('auto_feeder/BFL_FdtryA001/manual/control', cmd);
 
     if (cmd === 'start') {
       const entry = {
@@ -269,11 +272,10 @@ useEffect(() => {
   }, [manualLog]);
 
   const handleSetRates = () => {
-    publishMessage('feeder/manual/set_rates', JSON.stringify({
-      feed_rate: manualFeedRate,
-      sprinkle_rate: manualSprinkleRate
-    }));
+    const message = `${manualFeedRate},${manualSprinkleRate}`;
+    publishMessage('auto_feeder/BFL_FdtryA001/manual/set_rates', message);
   };
+
 
   return (
     <div className="flex flex-col h-full px-10">
@@ -323,6 +325,8 @@ useEffect(() => {
             </div>
           </div>
 
+
+
           {/* Mode Switch */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3 w-full">
             <span className="text-base font-medium text-gray-700 text-center sm:text-left">Select Mode:</span>
@@ -348,6 +352,8 @@ useEffect(() => {
               </button>
             </div>
 
+
+
             {/* Wi-Fi Status (desktop only) */}
             <div className="hidden sm:flex absolute right-4 items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
               <IoWifiSharp
@@ -358,9 +364,18 @@ useEffect(() => {
           </div>
         </div>
 
+        {/* <div className="mt-2 bg-gray-100 px-3 py-2 rounded shadow w-fit">
+              <span className="font-semibold text-gray-700">Auto Status: {autostatus}</span>
+            </div> */}
+
+
+        <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow sm:mb-2 w-fit">
+          <span className="w-3 h-3 rounded-full bg-gray-500" />
+          <span className="text-sm font-semibold text-gray-700">Auto Status: {autostatus}</span>
+        </div>
 
         {/* Auto Controls */}
-        <div className="container mx-auto mt-10 px-4 bg-white py-10 h-full">
+        <div className="container mx-auto px-4 bg-white py-10 h-full">
           {/* Auto Mode Section */}
           {mode === 'auto' && (
             <div className="flex flex-col md:flex-row justify-center items-start gap-8">
