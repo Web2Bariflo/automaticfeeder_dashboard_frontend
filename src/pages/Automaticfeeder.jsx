@@ -1,13 +1,19 @@
+// automatic feeder dashbaord (auto / mannual mode):
+
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { MqttContext } from '../mqttstore/MqttContext.jsx';
 import axios from 'axios';
-import { IoWifiSharp } from 'react-icons/io5'; // Importing Wi-Fi icon
+import { IoWifiSharp } from 'react-icons/io5';
 const apiUrl = import.meta.env.VITE_API_URL;
 
 const AutomaticFeederDashboard = () => {
   const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
 
-  const [mode, setMode] = useState('auto');
+  // ⬇ replace your old useState line for mode with this one
+const [mode, setMode] = useState(() =>
+  localStorage.getItem('feeder_mode') || 'auto'
+);
+
   // Separate states for auto and manual modes
   const [autoFeedRate, setAutoFeedRate] = useState("");
   const [autoSprinkleRate, setAutoSprinkleRate] = useState("");
@@ -17,7 +23,6 @@ const AutomaticFeederDashboard = () => {
   const [autoLog, setAutoLog] = useState([]);
   const [manualLog, setManualLog] = useState([]);
   const [wifiStatus, setWifiStatus] = useState("Disconnected");
-  const lastUpdateTimeRef = useRef(Date.now());
   const [shouldSubmitAutoLog, setShouldSubmitAutoLog] = useState(false);
   const [cycleStatus, setCycleStatus] = useState('incomplete'); // or 'complete'
   const [alertmessage, setAlertMessage] = useState("");
@@ -28,10 +33,16 @@ const AutomaticFeederDashboard = () => {
   const [activeAutoSchedules, setActiveAutoSchedules] = useState([]);
   const [autostatus, setAutoStatus] = useState("unknown")
 
+  const [autotabledata, setAutoTableData] = useState([]);
+  const [refreshLogs, setRefreshLogs] = useState(true);
+
+  const [manualTableData, setManualTableData] = useState([]);
+  const [refreshManualLogs, setRefreshManualLogs] = useState(true);
+
+
 
   useEffect(() => {
     if (!client || !isConnected) return;
-
     // Subscribe to value1 and value2 topics when client connected
     client.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
     client.subscribe("auto_feeder/BFL_FdtryA001/mode/status");
@@ -47,7 +58,7 @@ const AutomaticFeederDashboard = () => {
         console.log("🚨 Alert:", message);
         setAlertMessage(message);
       } else if (topic === "auto_feeder/BFL_FdtryA001/auto/status") {
-        console.log( message);
+        console.log(message);
         setAutoStatus(message);
       }
     };
@@ -134,6 +145,7 @@ const AutomaticFeederDashboard = () => {
 
     // ✅ Safe to switch
     setMode(newMode);
+    localStorage.setItem('feeder_mode', newMode)
     publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', newMode);
   };
 
@@ -230,6 +242,22 @@ const AutomaticFeederDashboard = () => {
     }
   }, [shouldSubmitAutoLog, autoLog]);
 
+  // get api
+  useEffect(() => {
+    const tabledataone = async () => {
+      try {
+        const response = await axios.get(`${apiUrl}/auto_feeder_get`);
+        console.log("fristTable:", response.data)
+        setAutoTableData(response.data);
+      } catch (err) {
+        console.error("error fatch logs", err)
+      }
+    }
+    tabledataone();
+  }, [refreshLogs])
+
+  // mannual part logic
+
   const handleManualControl = async (cmd) => {
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -271,10 +299,29 @@ const AutomaticFeederDashboard = () => {
     }
   }, [manualLog]);
 
+
+  useEffect(() => {
+    const mannualTable = async () => {
+      try {
+
+        const manualres = await axios.get(`${apiUrl}/manual_feeder_get`)
+        console.log("mannualTable", manualres.data)
+        setManualTableData(manualres.data);
+      } catch (err) {
+        console.error("mannual error", err)
+      }
+    }
+    mannualTable()
+  }, [refreshManualLogs])
+
+
+
   const handleSetRates = () => {
     const message = `${manualFeedRate},${manualSprinkleRate}`;
     publishMessage('auto_feeder/BFL_FdtryA001/manual/set_rates', message);
   };
+
+
 
 
   return (
@@ -350,6 +397,8 @@ const AutomaticFeederDashboard = () => {
               >
                 Manual
               </button>
+
+              
             </div>
 
 
@@ -466,28 +515,30 @@ const AutomaticFeederDashboard = () => {
               {/* Auto Log Table */}
               <div className="w-full md:w-2/3">
                 <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Auto Log Table</h3>
-                <div className="overflow-x-auto border shadow">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-gray-100 text-gray-600">
-                      <tr>
-                        <th className="px-4 py-2 border">Start Time</th>
-                        <th className="px-4 py-2 border">End Time</th>
-                        <th className="px-4 py-2 border">Feed Rate</th>
-                        <th className="px-4 py-2 border">Sprinkle Rate</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {autoLog.map((log, index) => (
-                        <tr key={index} className="text-center">
-                          <td className="px-4 py-2 border">{log.auto_start_time}</td>
-                          <td className="px-4 py-2 border">{log.auto_end_time}</td>
-                          <td className='px-4 py-2 border'>{log.auto_feed_rate}</td>
-                          <td className='px-4 py-2 border'>{log.auto_sprinkle_rate}</td>
+                {autotabledata.length > 0 && (
+                  <div className="mt-6 overflow-x-auto max-h-96">
+                    <table className="table-auto border-collapse border border-gray-400 w-full">
+                      <thead>
+                        <tr className="bg-gray-200">
+                          <th className="border px-4 py-2">Start Time</th>
+                          <th className="border px-4 py-2">End Time</th>
+                          <th className="border px-4 py-2">Feed Rate</th>
+                          <th className="border px-4 py-2">Sprinkle Rate</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {autotabledata.map((log, i) => (
+                          <tr key={i}>
+                            <td className="border px-4 py-2">{log.auto_start_time}</td>
+                            <td className="border px-4 py-2">{log.auto_end_time}</td>
+                            <td className="border px-4 py-2">{log.auto_feed_rate}</td>
+                            <td className="border px-4 py-2">{log.auto_sprinkle_rate}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -553,29 +604,31 @@ const AutomaticFeederDashboard = () => {
 
               {/* Manual Log Table */}
               <div className="w-full md:w-2/3">
-                <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Manual Log Table</h3>
-                <div className="overflow-x-auto rounded-sm border shadow">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-gray-100 text-gray-700">
-                      <tr>
-                        <th className="px-4 py-2 border">Start Time</th>
-                        <th className="px-4 py-2 border">End Time</th>
-                        <th className="px-4 py-2 border">Feed Rate</th>
-                        <th className="px-4 py-2 border">Sprinkle Rate</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {manualLog.map((log, index) => (
-                        <tr key={index} className="text-center">
-                          <td className="px-4 py-2 border">{log.manual_start_time}</td>
-                          <td className="px-4 py-2 border">{log.manual_end_time}</td>
-                          <td className="px-4 py-2 border">{log.manual_feed_rate}</td>
-                          <td className="px-4 py-2 border">{log.manual_sprinkle_rate}</td>
+                <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Mannual Log Table</h3>
+                {manualTableData.length > 0 && (
+                  <div className="mt-6 overflow-x-auto max-h-96">
+                    <table className="table-auto border-collapse border border-gray-400 w-full">
+                      <thead>
+                        <tr className="bg-gray-200">
+                          <th className="border px-4 py-2">Start Time</th>
+                          <th className="border px-4 py-2">End Time</th>
+                          <th className="border px-4 py-2">Feed Rate</th>
+                          <th className="border px-4 py-2">Sprinkle Rate</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {manualTableData.map((log, i) => (
+                          <tr key={i}>
+                            <td className="border px-4 py-2">{log.manual_start_time}</td>
+                            <td className="border px-4 py-2">{log.manual_end_time}</td>
+                            <td className="border px-4 py-2">{log.manual_feed_rate}</td>
+                            <td className="border px-4 py-2">{log.manual_sprinkle_rate}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}
