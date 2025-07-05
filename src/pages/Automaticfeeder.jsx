@@ -10,9 +10,9 @@ const AutomaticFeederDashboard = () => {
   const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
 
   // ⬇ replace your old useState line for mode with this one
-const [mode, setMode] = useState(() =>
-  localStorage.getItem('feeder_mode') || 'auto'
-);
+  const [mode, setMode] = useState(() =>
+    localStorage.getItem('feeder_mode') || 'auto'
+  );
 
   // Separate states for auto and manual modes
   const [autoFeedRate, setAutoFeedRate] = useState("");
@@ -254,7 +254,12 @@ const [mode, setMode] = useState(() =>
       }
     }
     tabledataone();
-  }, [refreshLogs])
+
+    const intervalId = setInterval(() => {
+      tabledataone();
+    }, 1000);
+    return () => clearInterval(intervalId);
+  }, []);
 
   // mannual part logic
 
@@ -312,7 +317,13 @@ const [mode, setMode] = useState(() =>
       }
     }
     mannualTable()
-  }, [refreshManualLogs])
+
+    const intervalId = setInterval(() => {
+      mannualTable();
+    }, 1000)
+
+    return () => clearInterval(intervalId);
+  }, [])
 
 
 
@@ -398,7 +409,7 @@ const [mode, setMode] = useState(() =>
                 Manual
               </button>
 
-              
+
             </div>
 
 
