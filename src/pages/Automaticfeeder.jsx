@@ -39,6 +39,8 @@ const AutomaticFeederDashboard = () => {
   const [manualTableData, setManualTableData] = useState([]);
   const [refreshManualLogs, setRefreshManualLogs] = useState(true);
 
+  const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
+
 
 
   useEffect(() => {
@@ -579,10 +581,35 @@ const AutomaticFeederDashboard = () => {
                     <div className="relative">
                       <input
                         type="number"
+                        list="sprinkleRates"
                         value={manualSprinkleRate}
-                        onChange={e => setManualSprinkleRate(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                        onChange={e => {
+                          const v = e.target.value;
+
+                          // allow:  (1) empty string,                     -> clearing the field
+                          //         (2) full allowed value,               -> 1000 / 2000 / 3000 / 4000
+                          //         (3) any prefix of an allowed value    -> "1", "10", "100", etc.
+                          const isAllowed =
+                            v === "" ||
+                            ALLOWED_RATES.includes(v) ||
+                            ALLOWED_RATES.some(rate => rate.startsWith(v));
+
+                          if (isAllowed) {
+                            setManualSprinkleRate(v);          // let the user keep typing
+                          }
+                        }}
+                        className="w-full mt-1 px-4 py-2 border border-gray-300 rounded-lg"
                       />
+
+
+                      <datalist id="sprinkleRates">
+                        <option value="1000" />
+                        <option value="2000" />
+                        <option value="3000" />
+                        <option value="4000" />
+                      </datalist>
+
+
                       <span className="absolute right-3 top-2.5 text-gray-400 text-sm">ml/min</span>
                     </div>
                   </div>
