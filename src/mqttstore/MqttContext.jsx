@@ -31,6 +31,7 @@ export const MqttProvider = ({ children }) => {
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/auto/status");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
+      mqttClient.subscribe("auto_feeder/BFL_FdtryA001/manual/status");
     });
 
     mqttClient.on("message", (topic, payload , packet) => {

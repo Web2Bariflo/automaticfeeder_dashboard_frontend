@@ -1,5 +1,4 @@
 // automatic feeder dashbaord (auto / mannual mode):
-
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { MqttContext } from '../mqttstore/MqttContext.jsx';
 import axios from 'axios';
@@ -9,7 +8,6 @@ const apiUrl = import.meta.env.VITE_API_URL;
 const AutomaticFeederDashboard = () => {
   const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
 
-  // ⬇ replace your old useState line for mode with this one
   const [mode, setMode] = useState(() =>
     localStorage.getItem('feeder_mode') || 'auto'
   );
@@ -25,23 +23,27 @@ const AutomaticFeederDashboard = () => {
   const [wifiStatus, setWifiStatus] = useState("Disconnected");
   const [shouldSubmitAutoLog, setShouldSubmitAutoLog] = useState(false);
   const [cycleStatus, setCycleStatus] = useState('incomplete'); // or 'complete'
-  const [alertmessage, setAlertMessage] = useState("");
-  const DEFAULT_FEED_RATE = "120";
-  const DEFAULT_SPRINKLE_RATE = "60";
+  const [alertmessage, setAlertmessage] = useState("unknown");
+  const DEFAULT_FEED_RATE = "60";
+  const DEFAULT_SPRINKLE_RATE = "3000";
   const [lastKnownFeedRate, setLastKnownFeedRate] = useState(DEFAULT_FEED_RATE);
   const [lastKnownSprinkleRate, setLastKnownSprinkleRate] = useState(DEFAULT_SPRINKLE_RATE);
   const [activeAutoSchedules, setActiveAutoSchedules] = useState([]);
-  const [autostatus, setAutoStatus] = useState("unknown")
-
+  const [autostatus, setAutoStatus] = useState("")
+  const [manualstatus, setManualStatus] = useState("")
+  const [alert, setAlert] = useState("");
   const [autotabledata, setAutoTableData] = useState([]);
-  const [refreshLogs, setRefreshLogs] = useState(true);
-
   const [manualTableData, setManualTableData] = useState([]);
-  const [refreshManualLogs, setRefreshManualLogs] = useState(true);
+  const [manualSubmitPending, setManualSubmitPending] = useState(false);
+  // const [allLogs, setAllLogs] = useState([]);
+  const [combinedTableData, setCombinedTableData] = useState([]);
+
+  const now = new Date();
+
+  // const [refreshLogs, setRefreshLogs] = useState(true);
+  // const [refreshManualLogs, setRefreshManualLogs] = useState(true);      F
 
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
-
-
 
   useEffect(() => {
     if (!client || !isConnected) return;
@@ -55,17 +57,21 @@ const AutomaticFeederDashboard = () => {
       const message = payload.toString();
       if (topic === "auto_feeder/BFL_FdtryA001/mode/status") {
         setCycleStatus(message.toLowerCase());
-        console.log("Cycle Status:", message);
+        // console.log("Cycle Status:", message);
       } else if (topic === "auto_feeder/BFL_FdtryA001/system/alert") {
-        console.log("🚨 Alert:", message);
-        setAlertMessage(message);
+        // console.log("🚨 Alert:", message);
+        setAlert(message);
+        // console.log("alertmessage", alert);
       } else if (topic === "auto_feeder/BFL_FdtryA001/auto/status") {
         console.log(message);
         setAutoStatus(message);
+      } else if (topic === "auto_feeder/BFL_FdtryA001/manual/status") {
+        console.log(message);
+        setManualStatus(message);
       }
     };
-    client.on("message", messageHandler);
 
+    client.on("message", messageHandler);
     // Cleanup: unsubscribe and remove listener on unmount
     return () => {
       client.removeListener("message", messageHandler);
@@ -80,7 +86,6 @@ const AutomaticFeederDashboard = () => {
       </div>
     )
   }
-
   // Effect to handle Wi-Fi status updates
   useEffect(() => {
     if (!receivedWifiStatus || receivedWifiStatus.status !== "alive") {
@@ -104,25 +109,18 @@ const AutomaticFeederDashboard = () => {
 
   const handleSetMode = (newMode) => {
     const now = new Date();
-
-    // 🚫 Block switching to manual if any auto schedule is still running
     if (newMode === "manual") {
       const isAutoCycleRunning = activeAutoSchedules.some(s => {
         if (!s.start || !s.end) return false;
-
         const [startH, startM] = s.start.split(':').map(Number);
         const [endH, endM] = s.end.split(':').map(Number);
-
         const startTime = new Date(now);
         const endTime = new Date(now);
-
         startTime.setHours(startH, startM, 0, 0);
         endTime.setHours(endH, endM, 0, 0);
-
-        // Handle overnight schedule (e.g., 22:00 to 01:00)
         if (endTime <= startTime) {
           if (now >= startTime) {
-            endTime.setDate(endTime.getDate() + 1); // crosses midnight
+            endTime.setDate(endTime.getDate() + 1);
           } else {
             startTime.setDate(startTime.getDate() - 1);
           }
@@ -131,37 +129,35 @@ const AutomaticFeederDashboard = () => {
       });
 
       if (isAutoCycleRunning) {
-        alert(alertmessage);
+        window.alert(alertmessage);
         return;
       }
+
+      setAutoStatus("")
     }
 
-    // 🚫 Block switching to auto if a manual cycle is still running (no stop time yet)
     if (newMode === "auto") {
       const lastManual = manualLog[manualLog.length - 1];
       if (lastManual && !lastManual.manual_end_time) {
-        alert(alertmessage);
+        window.alert(alertmessage);
         return;
       }
+
+      setManualStatus("")
     }
 
-    // ✅ Safe to switch
     setMode(newMode);
-    localStorage.setItem('feeder_mode', newMode)
+    localStorage.setItem('feeder_mode', newMode);
     publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', newMode);
   };
-
 
   useEffect(() => {
     if (receivedAutoData) {
       const { feedRate, sprinkleRate } = receivedAutoData;
-
       if (feedRate) {
         setAutoFeedRate(feedRate);
         setLastKnownFeedRate(feedRate);
-
       }
-
       if (sprinkleRate) {
         setAutoSprinkleRate(sprinkleRate);
         setLastKnownSprinkleRate(sprinkleRate);
@@ -169,49 +165,57 @@ const AutomaticFeederDashboard = () => {
     }
   }, [receivedAutoData]);
 
-  const handleSetSchedule = () => {
-    const usedFeedRate =
-      autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+  const formatDateTime = (date) => {
+    const pad = (n) => String(n).padStart(2, '0');
 
-    const usedSprinkleRate =
-      autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
+    const hours = pad(date.getHours());
+    const minutes = pad(date.getMinutes());
+    const day = pad(date.getDate());
+    const month = pad(date.getMonth() + 1); // Month is 0-based
+    const year = date.getFullYear();
+
+    return `${hours}:${minutes} ${day}:${month}:${year}`;
+  };
+
+  const handleSetSchedule = () => {
+    const usedFeedRate = autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+    const usedSprinkleRate = autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
 
     const enrichedSchedule = schedule.map(s => {
       const [startH, startM] = s.start.split(':').map(Number);
       const [endH, endM] = s.end.split(':').map(Number);
-
       const now = new Date();
       const startTime = new Date(now);
       const endTime = new Date(now);
-
       startTime.setHours(startH, startM, 0);
       endTime.setHours(endH, endM, 0);
-
       let duration = (endTime - startTime) / (1000 * 60);
       if (duration < 0) duration += 24 * 60;
-
       return {
         ...s,
-        duration: Math.round(duration)
+        duration: Math.round(duration),
+        fullStart: formatDateTime(startTime),
+        fullEnd: formatDateTime(endTime)
       };
     });
 
-    // 🟢 Publish each schedule entry
+
+
     enrichedSchedule.forEach(s => {
       const message = `${s.start},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
       publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
     });
 
-    // 🟢 Log and persist
     const logs = enrichedSchedule.map(s => ({
-      auto_start_time: s.start,
-      auto_end_time: s.end,
+      auto_start_time: s.fullStart,
+      auto_end_time: s.fullEnd,
       auto_feed_rate: usedFeedRate,
       auto_sprinkle_rate: usedSprinkleRate,
-      auto_duration: s.duration
+      auto_duration: String(s.duration),
+      auto_status: "completed"
     }));
 
-    setAutoLog(prev => [...prev, ...logs]);
+    setAutoLog(logs);
     setActiveAutoSchedules(enrichedSchedule);
 
     const timeFieldsFilled = schedule.every(s => s.start && s.end);
@@ -220,53 +224,105 @@ const AutomaticFeederDashboard = () => {
     }
   };
 
+  const handleAbortAuto = () => {
+    const now = new Date();
+
+    publishMessage("auto_feeder/BFL_FdtryA001/auto/abort", "");
+
+    const running = activeAutoSchedules.find(s => {
+      if (!s.start || !s.end) return false;
+      const [startH, startM] = s.start.split(":").map(Number);
+      const [endH, endM] = s.end.split(":").map(Number);
+      const start = new Date(now);
+      const end = new Date(now);
+      start.setHours(startH, startM, 0, 0);
+      end.setHours(endH, endM, 0, 0);
+      if (end <= start) end.setDate(end.getDate() + 1);
+      return now >= start && now < end;
+    });
+
+    if (!running) return;
+
+    const [startH, startM] = running.start.split(":").map(Number);
+    const startTime = new Date(now);
+    startTime.setHours(startH, startM, 0, 0);
+    const abortDuration = Math.round((now - startTime) / (1000 * 60));
+
+    const abortLog = {
+      auto_start_time: `${startTime.getHours().toString().padStart(2, '0')}:${startTime.getMinutes().toString().padStart(2, '0')} ${startTime.getDate().toString().padStart(2, '0')}:${(startTime.getMonth() + 1).toString().padStart(2, '0')}:${startTime.getFullYear()}`,
+      auto_end_time: "aborted",
+      auto_feed_rate: autoFeedRate.trim() || lastKnownFeedRate || DEFAULT_FEED_RATE,
+      auto_sprinkle_rate: autoSprinkleRate.trim() || lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE,
+      auto_duration: String(abortDuration),
+      auto_status: "aborted"
+    };
+
+
+
+    setAutoLog(prev => {
+      const updated = [...prev];
+      const index = updated.findIndex(log => log.auto_start_time === running.start);
+      if (index !== -1) {
+        updated[index] = abortLog;
+      } else {
+        updated.push(abortLog);
+      }
+      return updated;
+    });
+
+    setShouldSubmitAutoLog(true);
+    setAutoFeedRate("");
+    setAutoSprinkleRate("");
+    setSchedule([{ start: "", end: "" }]);
+    setActiveAutoSchedules([]);
+
+    // console.log("🛑 Auto mode aborted.");
+  };
 
   useEffect(() => {
     if (!shouldSubmitAutoLog) return;
-
     const allValid = autoLog.every(log =>
       log.auto_start_time &&
-      log.auto_end_time &&
+      log.auto_duration &&
       log.auto_feed_rate !== null &&
-      log.auto_sprinkle_rate !== null
+      log.auto_sprinkle_rate !== null &&
+      (log.auto_end_time || log.auto_end_time === "aborted")
     );
-
     if (autoLog.length > 0 && allValid) {
       axios.post(`${apiUrl}/auto_feeder_post/`, autoLog)
         .then((res) => {
-          console.log("✅ Auto log sent successfully:", res.data);
-          setShouldSubmitAutoLog(false); // Reset flag
+          // console.log("✅ Auto log sent successfully:", res.data);
+          setShouldSubmitAutoLog(false);
         })
         .catch((err) => {
-          console.error("❌ Auto log error:", err);
-          setShouldSubmitAutoLog(false); // Reset on failure too
+          // console.error("❌ Auto log error:", err);
+          setShouldSubmitAutoLog(false);
         });
     }
   }, [shouldSubmitAutoLog, autoLog]);
 
-  // get api
   useEffect(() => {
     const tabledataone = async () => {
       try {
         const response = await axios.get(`${apiUrl}/auto_feeder_get`);
-        console.log("fristTable:", response.data)
         setAutoTableData(response.data);
       } catch (err) {
-        console.error("error fatch logs", err)
+        // console.error("error fatch logs", err)
       }
-    }
+    };
     tabledataone();
-
     const intervalId = setInterval(() => {
       tabledataone();
     }, 1000);
     return () => clearInterval(intervalId);
   }, []);
 
-  // mannual part logic
-
+  // 🚨 Manual control handler
   const handleManualControl = async (cmd) => {
-    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    const pad = (n) => String(n).padStart(2, '0');
+
+    const timestamp = `${pad(now.getHours())}:${pad(now.getMinutes())} ` +
+      `${pad(now.getDate())}:${pad(now.getMonth() + 1)}:${now.getFullYear()}`;
 
     // Publish the raw cmd value ("start" or "stop") directly to MQTT
     publishMessage('auto_feeder/BFL_FdtryA001/manual/control', cmd);
@@ -277,15 +333,17 @@ const AutomaticFeederDashboard = () => {
         manual_end_time: '',
         manual_feed_rate: manualFeedRate || 0,
         manual_sprinkle_rate: manualSprinkleRate || 0,
+
       };
-      setManualLog(prev => [...prev, entry]);
+      setManualLog((prev) => [...prev, entry]);
     } else if (cmd === 'stop') {
-      setManualLog(prev => {
+      setManualLog((prev) => {
         const updated = [...prev];
         const lastEntry = updated[updated.length - 1];
 
         if (lastEntry && !lastEntry.manual_end_time) {
           lastEntry.manual_end_time = timestamp;
+          setManualSubmitPending(true); // ✅ trigger submit
         }
         return updated;
       });
@@ -294,45 +352,134 @@ const AutomaticFeederDashboard = () => {
 
   // ✅ Automatically send manualLog to backend
   useEffect(() => {
+    if (!manualSubmitPending) return;
     const lastEntry = manualLog[manualLog.length - 1];
     if (lastEntry && lastEntry.manual_end_time) {
-      axios.post(`${apiUrl}/manual_feeder_post/`, manualLog)
+      axios
+        .post(`${apiUrl}/manual_feeder_post/`, [lastEntry])
         .then((res) => {
-          console.log("✅ Manual log sent successfully:", res.data);
+          // console.log('✅ Manual log sent successfully:', res.data);
         })
         .catch((err) => {
-          console.error("❌ Manual log error:", err);
+          // console.error('❌ Manual log error:', err);
+        })
+        .finally(() => {
+          setManualSubmitPending(false); // reset flag
         });
     }
-  }, [manualLog]);
+  }, [manualSubmitPending, manualLog]);
 
-
+  // ✅ Get manual logs table
   useEffect(() => {
     const mannualTable = async () => {
       try {
-
-        const manualres = await axios.get(`${apiUrl}/manual_feeder_get`)
-        console.log("mannualTable", manualres.data)
+        const manualres = await axios.get(`${apiUrl}/manual_feeder_get`);
         setManualTableData(manualres.data);
       } catch (err) {
-        console.error("mannual error", err)
+        // console.error('mannual error', err);
       }
-    }
-    mannualTable()
+    };
+
+    mannualTable();
 
     const intervalId = setInterval(() => {
       mannualTable();
-    }, 1000)
+    }, 1000);
 
     return () => clearInterval(intervalId);
-  }, [])
+  }, []);
 
-
-
+  // ✅ Publish feed/sprinkle rates via MQTT
   const handleSetRates = () => {
     const message = `${manualFeedRate},${manualSprinkleRate}`;
     publishMessage('auto_feeder/BFL_FdtryA001/manual/set_rates', message);
   };
+
+  // ✅ Handle alert messages (for auto status)
+  useEffect(() => {
+    if (!alertMessage) return;
+
+    const msg = alertMessage.toLowerCase();
+
+    if (msg.startsWith('auto event')) {
+      const status = msg.split(':')[0].replace('auto event', '').trim();
+      if (['scheduled', 'running', 'ended'].includes(status)) {
+        setAutoStatus(status);
+      }
+    }
+  }, [alertMessage]);
+
+  // 🚫 Removed this block completely (Abort logic)
+  // const handleAbortManual = () => {
+  //   ...
+  // };
+
+  useEffect(() => {
+    if (!alertMessage) return;
+
+    const msg = alertMessage.toLowerCase();
+
+    if (msg.startsWith('auto event')) {
+      const status = msg.split(':')[0].replace('auto event', '').trim();
+      if (['scheduled', 'running', 'ended'].includes(status)) {
+        setManualStatus(status);
+      }
+    }
+  })
+
+
+  // ✅ Manual abort logic (updated only this block)
+  const handleAbortManual = () => {
+    const timestamp = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+    setManualLog((prev) => {
+      const updated = [...prev];
+      const lastEntry = updated[updated.length - 1];
+
+      if (lastEntry && !lastEntry.manual_end_time) {
+        lastEntry.manual_end_time = 'aborted';
+        lastEntry.manual_status = 'aborted';
+        setManualSubmitPending(true); // ✅ trigger submit only once
+      }
+
+      return updated;
+    });
+
+    setManualFeedRate('');
+    setManualSprinkleRate('');
+    // console.log('Manual mode aborted.');
+  };
+
+  const STATUS_COLORS = {
+    scheduled: "bg-yellow-500",
+    running: "bg-green-500",
+    ended: "bg-blue-500",
+    unknown: "bg-red-500", // 👈 fallback color
+  };
+
+
+  useEffect(() => {
+    const fetchLogs = async () => {
+      try {
+        const res = await axios.get(`${apiUrl}/get_alert/`);
+        setCombinedTableData(res.data);
+      } catch (err) {
+        // console.error("Error fetching logs:", err);
+      }
+    };
+
+    fetchLogs(); // initial call
+
+    const intervalId = setInterval(() => {
+      fetchLogs(); // polling every second
+    }, 1000);
+
+    return () => clearInterval(intervalId); // cleanup on unmount
+  }, []);
 
 
 
@@ -340,7 +487,7 @@ const AutomaticFeederDashboard = () => {
   return (
     <div className="flex flex-col h-full px-10">
       {/* Connection Status Panel */}
-      <div className="flex items-center gap-4 mb-4">
+      <div className="flex items-center">
 
         {Array.isArray(lastMessages) && lastMessages.length > 0 && (
           (() => {
@@ -355,7 +502,6 @@ const AutomaticFeederDashboard = () => {
       </div>
 
       <div className="w-full space-y-6 mt-8">
-
         {/* Status Indicator on LEFT */}
         {/* Top Section: Mobile = vertical | Tablet+ = overlayed absolute */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 relative w-full">
@@ -385,8 +531,6 @@ const AutomaticFeederDashboard = () => {
             </div>
           </div>
 
-
-
           {/* Mode Switch */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3 w-full">
             <span className="text-base font-medium text-gray-700 text-center sm:text-left">Select Mode:</span>
@@ -411,11 +555,7 @@ const AutomaticFeederDashboard = () => {
                 Manual
               </button>
 
-
             </div>
-
-
-
             {/* Wi-Fi Status (desktop only) */}
             <div className="hidden sm:flex absolute right-4 items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
               <IoWifiSharp
@@ -425,133 +565,235 @@ const AutomaticFeederDashboard = () => {
             </div>
           </div>
         </div>
+        <div className="flex justify-between items-center py-2 rounded sm:mb-2 w-full">
+          <div className="flex items-center gap-2">
+            <span
+            // className={`w-3 h-3 rounded-full ${mode === "auto"
+            //     ? STATUS_COLORS[autostatus.toLowerCase()] || "bg-gray-500"
+            //     : mode === "manual"
+            //       ? STATUS_COLORS[manualstatus.toLowerCase()] || "bg-gray-500"
+            //       : "bg-gray-500"
+            //   }`}
+            />
+            <span className="text-sm font-semibold text-gray-700">
+              {mode === "auto"
+                ? autostatus
+                : mode === "manual"
+                  ? manualstatus
+                  : ""}
+            </span>
+          </div>
 
-        {/* <div className="mt-2 bg-gray-100 px-3 py-2 rounded shadow w-fit">
-              <span className="font-semibold text-gray-700">Auto Status: {autostatus}</span>
-            </div> */}
 
-
-        <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow sm:mb-2 w-fit">
-          <span className="w-3 h-3 rounded-full bg-gray-500" />
-          <span className="text-sm font-semibold text-gray-700">Auto Status: {autostatus}</span>
+          <span className="text-sm font-semibold text-gray-700">
+            {alert || "No alerts"}
+          </span>
         </div>
 
         {/* Auto Controls */}
-        <div className="container mx-auto px-4 bg-white py-10 h-full">
+        <div className="container mx-auto bg-white py-4 h-full">
           {/* Auto Mode Section */}
           {mode === 'auto' && (
-            <div className="flex flex-col md:flex-row justify-center items-start gap-8">
-              {/* Auto Controls */}
-              <div className="bg-white p-6 rounded-xl shadow-md w-full md:w-1/3 border border-blue-500 space-y-6 mt-10">
-                <div className="flex justify-between items-center">
-                  <h3 className="text-xl font-semibold text-gray-800">Feeding Schedule</h3>
-                  <button className='className="text-sm bg-red-500 hover:bg-red-600 text-white px-2 py-0.5 rounded-sm'
-                    onClick={() => publishMessage('auto_feeder/BFL_FdtryA001/mode/switch', '100,60')}>
-                    Reset To Default
-                  </button>
-                </div>
-
-                {/* Feed & Sprinkle Rate Inputs */}
-                <div className="flex flex-col sm:flex-row justify-center items-center gap-8">
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1 text-center">Feed Rate</label>
-                    <input
-                      type="number"
-                      value={autoFeedRate}
-                      onChange={(e) => setAutoFeedRate(e.target.value)}
-                      className="w-36 px-4 py-2 border border-gray-300 rounded-lg text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1 text-center">Sprinkle Rate</label>
-                    <input
-                      type="number"
-                      value={autoSprinkleRate}
-                      onChange={(e) => setAutoSprinkleRate(e.target.value)}
-                      className="w-36 px-4 py-2 border border-gray-300 rounded-lg text-center"
-                    />
-                  </div>
-                </div>
-
-                {/* Time Slots */}
-                <div className="space-y-4">
-                  {schedule.map((slot, i) => (
-                    <div key={i} className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                      <div className="w-full sm:w-auto">
-                        <label className="block text-sm text-gray-600 mb-1 text-center">Start Time</label>
-                        <input
-                          type="time"
-                          value={slot.start}
-                          onChange={e => {
-                            const updated = [...schedule];
-                            updated[i].start = e.target.value;
-                            setSchedule(updated);
-                          }}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
-                        />
-                      </div>
-                      <div className="hidden sm:block text-gray-400 mt-6">→</div>
-                      <div className="w-full sm:w-auto">
-                        <label className="block text-sm text-gray-600 mb-1 text-center">End Time</label>
-                        <input
-                          type="time"
-                          value={slot.end}
-                          onChange={e => {
-                            const updated = [...schedule];
-                            updated[i].end = e.target.value;
-                            setSchedule(updated);
-                          }}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Add/Save Buttons */}
-                <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
-                  <button
-                    onClick={() => setSchedule([...schedule, { start: '', end: '' }])}
-                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                  >
-                    Add Time Slot
-                  </button>
-                  <button
-                    onClick={handleSetSchedule}
-                    className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
-                  >
-                    Save Schedule
-                  </button>
-                </div>
+            <div className="relative">
+              {/* ✅ Abort button at top-right */}
+              <div className="absolute top-0 right-0">
+                <button
+                  onClick={handleAbortAuto}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-md transition-colors"
+                >
+                  Abort
+                </button>
               </div>
 
-              {/* Auto Log Table */}
-              <div className="w-full md:w-2/3">
-                <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Auto Log Table</h3>
-                {autotabledata.length > 0 && (
-                  <div className="mt-6 overflow-x-auto max-h-96">
-                    <table className="table-auto border-collapse border border-gray-400 w-full">
-                      <thead>
-                        <tr className="bg-gray-200">
-                          <th className="border px-4 py-2">Start Time</th>
-                          <th className="border px-4 py-2">End Time</th>
-                          <th className="border px-4 py-2">Feed Rate</th>
-                          <th className="border px-4 py-2">Sprinkle Rate</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {autotabledata.map((log, i) => (
-                          <tr key={i}>
-                            <td className="border px-4 py-2">{log.auto_start_time}</td>
-                            <td className="border px-4 py-2">{log.auto_end_time}</td>
-                            <td className="border px-4 py-2">{log.auto_feed_rate}</td>
-                            <td className="border px-4 py-2">{log.auto_sprinkle_rate}</td>
-                          </tr>
+              <div className="flex flex-col md:flex-row justify-center items-start gap-8">
+                {/* Auto Controls */}
+                <div className="flex flex-col md:flex-row w-full gap-6">
+                  {/* LEFT SIDE */}
+                  <div className="w-full md:w-1/3 flex flex-col gap-6">
+                    {/* Feeding Schedule Form */}
+                    <div className="bg-white px-2 py-4 rounded-xl shadow-md border border-blue-500 mt-12">
+                      <div className="flex justify-between items-center">
+                        <h3 className="text-xl font-semibold text-gray-800 flex items-center gap-1">
+                          Feeding Schedule:
+                          <span className="text-xs text-gray-600"> Default Rates : </span>
+                          <span className="text-xs text-blue-600 bg-blue-100 border border-blue-300 px-1 py-0.5 rounded-md">
+                            60 | 3000
+                          </span>
+                        </h3>
+
+
+                      </div>
+
+                      {/* Feed & Sprinkle Rate Inputs */}
+                      <div className="flex flex-col sm:flex-row justify-center items-center gap-8 mt-4">
+                        {/* Auto Feed Rate */}
+                        <div>
+                          <label className="flex flex-col items-start w-36 text-sm text-gray-600">
+                            Feed Rate (g/min)
+                            <input
+                              type="text"
+                              list="feedRates"
+                              value={autoFeedRate}
+                              onChange={(e) => setAutoFeedRate(e.target.value)}
+                              className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
+                              placeholder="Enter or select"
+                            />
+                            <datalist id="feedRates">
+                              {[...Array(13)].map((_, i) => {
+                                const value = 30 + i * 10;
+                                return <option key={value} value={value} />;
+                              })}
+                            </datalist>
+                          </label>
+
+                        </div>
+
+                        {/* Auto Sprinkle Rate */}
+                        <div>
+                          {/* <label className="block text-sm text-gray-600 mb-1 text-center">Sprinkle Rate (Auto)</label> */}
+                          <label className="flex flex-col items-start w-36 text-sm text-gray-600">
+                            Sprinkle Rate (ml/min)
+                            <input
+                              type="text"
+                              list="sprinkleRates"
+                              value={autoSprinkleRate}
+                              onChange={(e) => setAutoSprinkleRate(e.target.value)}
+                              className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
+                              placeholder="Enter or select"
+                            />
+                            <datalist id="sprinkleRates">
+                              {[...Array(5)].map((_, i) => {
+                                const value = 2000 + i * 1000;
+                                return <option key={value} value={value} />;
+                              })}
+                            </datalist>
+                          </label>
+
+                        </div>
+                      </div>
+
+
+                      {/* Time Slots */}
+                      <div className="space-y-4 mt-6">
+                        {schedule.map((slot, i) => (
+                          <div key={i} className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                            <div className="w-full sm:w-auto">
+                              <label className="block text-sm text-gray-600 mb-1 text-center">Start Time</label>
+                              <input
+                                type="time"
+                                value={slot.start}
+                                onChange={e => {
+                                  const updated = [...schedule];
+                                  updated[i].start = e.target.value;
+                                  setSchedule(updated);
+                                }}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
+                              />
+                            </div>
+                            <div className="hidden sm:block text-gray-400 mt-6">→</div>
+                            <div className="w-full sm:w-auto">
+                              <label className="block text-sm text-gray-600 mb-1 text-center">End Time</label>
+                              <input
+                                type="time"
+                                value={slot.end}
+                                onChange={e => {
+                                  const updated = [...schedule];
+                                  updated[i].end = e.target.value;
+                                  setSchedule(updated);
+                                }}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg text-center"
+                              />
+                            </div>
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
+                      </div>
+
+                      {/* Add/Save Buttons */}
+                      <div className="flex flex-col sm:flex-row justify-center gap-4 mt-6">
+                        <button
+                          onClick={handleSetSchedule}
+                          className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                        >
+                          Save Schedule
+                        </button>
+
+                        {/* <button
+                          onClick={() => {
+                            setManualFeedRate(DEFAULT_FEED_RATE);
+                            setManualSprinkleRate(DEFAULT_SPRINKLE_RATE);
+                          }}
+                          className="px-4 py-2 bg-orange-500 hover:bg-orange-700 rounded-lg transition-colors text-white"
+                        >
+                          Reset to Default
+                        </button> */}
+
+                      </div>
+                    </div>
+
+                    {/* 📜 Alert Log Below Form */}
+                    <div className="bg-white p-4 rounded-xl shadow-md border border-blue-500 h-74">
+                      <h3 className="text-lg font-semibold text-gray-800 mb-3">All Alerts Log</h3>
+                      <ul className="text-sm text-gray-700 list-disc list-inside space-y-1 overflow-y-auto">
+                        {combinedTableData && combinedTableData.length > 0 ? (
+                          combinedTableData.map((alert, i) => {
+                            const msg = alert.alert || alert.message || "";
+                            const ts = alert.timestamp || "";
+
+                            let icon = "⚪";
+                            if (msg.toLowerCase().includes("aborted") || msg.toLowerCase().includes("stopped")) icon = "🔴";
+                            else if (msg.toLowerCase().includes("invalid")) icon = "🟡";
+                            else if (msg.toLowerCase().includes("ready")) icon = "🟢";
+
+                            return (
+                              <li key={i}>
+                                <span className="font-medium">{icon}</span> {msg}{" "}
+                                <span className="text-gray-500">({ts})</span>
+                              </li>
+                            );
+                          })
+                        ) : (
+                          <li className="text-gray-400 italic">No recent alerts</li>
+                        )}
+                      </ul>
+                    </div>
+
                   </div>
-                )}
+
+                  {/* RIGHT SIDE - Auto Log Table */}
+                  <div className="w-full md:w-2/3">
+                    <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Auto Log Table</h3>
+                    {autotabledata.length > 0 && (
+                      <div className="mt-6 overflow-x-auto h-[600px]">
+                        <table className="table-auto border-collapse border border-gray-400 w-full">
+                          <thead>
+                            <tr className="bg-gray-200">
+                              <th className="border px-4 py-2">Start Date & Time</th>
+                              <th className="border px-4 py-2">End Date & Time</th>
+                              <th className="border px-4 py-2">Feed Rate</th>
+                              <th className="border px-4 py-2">Sprinkle Rate</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {autotabledata.map((log, i) => (
+                              <tr key={i}>
+                                <td className="border px-4 py-2">{log.auto_start_time}</td>
+                                <td className="border px-4 py-2">{log.auto_end_time}</td>
+                                <td className="border px-4 py-2">{log.auto_feed_rate}</td>
+                                <td className="border px-4 py-2 flex items-center justify-between gap-2">
+                                  <span>{log.auto_sprinkle_rate}</span>
+                                  <div
+                                    className={`w-4 h-4 rounded-full ${log.auto_end_time === 'aborted' ? 'bg-red-500' : 'bg-green-500'}`}
+                                    title={log.auto_end_time === 'aborted' ? 'Aborted' : 'Completed'}
+                                  ></div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -559,116 +801,173 @@ const AutomaticFeederDashboard = () => {
 
           {/* Manual Mode Section */}
           {mode === 'manual' && (
-            <div className="flex flex-col md:flex-row justify-center items-start gap-8">
-              {/* Manual Controls */}
-              <div className="bg-white p-6 rounded-xl shadow-md w-full md:w-1/3 border border-blue-500 space-y-6 mt-10">
-                <h3 className="text-xl font-semibold text-center text-gray-800">Set Feeding Rates</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1">Feed Rate (g/min)</label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        value={manualFeedRate}
-                        onChange={e => setManualFeedRate(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-                      />
-                      <span className="absolute right-3 top-2.5 text-gray-400 text-sm">g/min</span>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1">Sprinkle Rate (ml/min)</label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        list="sprinkleRates"
-                        value={manualSprinkleRate}
-                        onChange={e => {
-                          const v = e.target.value;
-
-                          // allow:  (1) empty string,                     -> clearing the field
-                          //         (2) full allowed value,               -> 1000 / 2000 / 3000 / 4000
-                          //         (3) any prefix of an allowed value    -> "1", "10", "100", etc.
-                          const isAllowed =
-                            v === "" ||
-                            ALLOWED_RATES.includes(v) ||
-                            ALLOWED_RATES.some(rate => rate.startsWith(v));
-
-                          if (isAllowed) {
-                            setManualSprinkleRate(v);          // let the user keep typing
-                          }
-                        }}
-                        className="w-full mt-1 px-4 py-2 border border-gray-300 rounded-lg"
-                      />
-
-
-                      <datalist id="sprinkleRates">
-                        <option value="1000" />
-                        <option value="2000" />
-                        <option value="3000" />
-                        <option value="4000" />
-                      </datalist>
-
-
-                      <span className="absolute right-3 top-2.5 text-gray-400 text-sm">ml/min</span>
-                    </div>
-                  </div>
-                </div>
-
+            <div className="relative">
+              {/* ✅ Abort button top-right */}
+              {/* <div className="absolute top-0 right-0">
                 <button
-                  onClick={handleSetRates}
-                  className="w-full px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg mt-4"
+                  onClick={handleAbortManual}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-md transition-colors"
                 >
-                  Apply Rates
+                  Abort
                 </button>
-                <div className="space-y-4 mt-6">
-                  <h3 className="text-xl font-semibold text-center text-gray-800">Manual Control</h3>
-                  <div className="flex gap-4 justify-center">
-                    <button
-                      onClick={() => handleManualControl('start')}
-                      className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
-                    >
-                      Start
-                    </button>
-                    <button
-                      onClick={() => handleManualControl('stop')}
-                      className="flex-1 px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg"
-                    >
-                      Stop
-                    </button>
-                  </div>
-                </div>
-              </div>
+              </div> */}
 
-              {/* Manual Log Table */}
-              <div className="w-full md:w-2/3">
-                <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Mannual Log Table</h3>
-                {manualTableData.length > 0 && (
-                  <div className="mt-6 overflow-x-auto max-h-96">
-                    <table className="table-auto border-collapse border border-gray-400 w-full">
-                      <thead>
-                        <tr className="bg-gray-200">
-                          <th className="border px-4 py-2">Start Time</th>
-                          <th className="border px-4 py-2">End Time</th>
-                          <th className="border px-4 py-2">Feed Rate</th>
-                          <th className="border px-4 py-2">Sprinkle Rate</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {manualTableData.map((log, i) => (
-                          <tr key={i}>
-                            <td className="border px-4 py-2">{log.manual_start_time}</td>
-                            <td className="border px-4 py-2">{log.manual_end_time}</td>
-                            <td className="border px-4 py-2">{log.manual_feed_rate}</td>
-                            <td className="border px-4 py-2">{log.manual_sprinkle_rate}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              <div className="flex flex-col md:flex-row justify-center items-start gap-6">
+                {/* Set Feeding Rates Card */}
+                <div className="w-full md:w-1/3">
+                  <div className="bg-white p-6 rounded-xl shadow-md border border-blue-500 mt-12">
+                    <div className='flex justify-between items-center'>
+                      <h3 className="text-xl font-semibold text-center text-gray-800">Set Feeding Rates</h3>
+                    </div>
+
+                    {/* Feed & Sprinkle Rate Inputs */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+                      {/* Feed Rate */}
+                      <div>
+                        <label className="block text-sm text-gray-600 mb-1">Feed Rate (g/min)</label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            list="feedRates"
+                            value={manualFeedRate}
+                            onChange={(e) => setManualFeedRate(e.target.value)}
+                            className="w-full mt-1 px-4 py-2 border border-gray-300 rounded-lg"
+                            placeholder="Enter or select"
+                          />
+                          <datalist id="feedRates">
+                            {[...Array(13)].map((_, i) => {
+                              const value = 30 + i * 10;
+                              return <option key={value} value={value} />;
+                            })}
+                          </datalist>
+                        </div>
+                      </div>
+
+                      {/* Sprinkle Rate */}
+                      <div>
+                        <label className="block text-sm text-gray-600 mb-1">Sprinkle Rate (ml/min)</label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            list="sprinkleRates"
+                            value={manualSprinkleRate}
+                            onFocus={(e) => e.target.showPicker?.()} // ✅ show dropdown on first click (Chrome/Edge)
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              const isAllowed =
+                                v === "" ||
+                                ALLOWED_RATES.includes(v) ||
+                                ALLOWED_RATES.some((rate) => rate.startsWith(v));
+                              if (isAllowed) setManualSprinkleRate(v);
+                            }}
+                            className="w-full mt-1 px-4 py-2 border border-gray-300 rounded-lg"
+                            placeholder="Enter or select rate" // ✅ clearer placeholder
+                          />
+                          <datalist id="sprinkleRates">
+                            {[...Array(4)].map((_, i) => {
+                              const value = (1000 + i * 1000).toString(); // ✅ values: 3000, 4000, 5000, 6000
+                              return <option key={value} value={value} />;
+                            })}
+                          </datalist>
+                          {/* <span className="absolute right-3 top-2.5 text-gray-400 text-sm">ml/min</span> */}
+                        </div>
+                      </div>
+
+
+                    </div>
+
+                    {/* Apply Button */}
+                    <div className="flex justify-center">
+                      <button
+                        onClick={handleSetRates}
+                        className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg mt-8"
+                      >
+                        Apply Rates
+                      </button>
+                    </div>
+
+
+                    {/* Manual Control */}
+                    <div className="space-y-4 mt-6">
+                      <h3 className="text-xl font-semibold text-center text-gray-800">Manual Control</h3>
+                      <div className="flex gap-4 justify-center">
+                        <button
+                          onClick={() => handleManualControl('start')}
+                          className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+                        >
+                          Start
+                        </button>
+                        <button
+                          onClick={() => handleManualControl('stop')}
+                          className="flex-1 px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg"
+                        >
+                          Stop
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                )}
+
+                  {/* Alerts Log */}
+                  <div className="bg-white p-4 rounded-xl shadow-md border border-blue-500 mt-6 h-60">
+                    <h3 className="text-lg font-semibold text-gray-800 mb-3">All Alerts Log</h3>
+                    <ul className="text-sm text-gray-700 list-disc list-inside space-y-1 h-52 overflow-y-auto">
+                      {combinedTableData && combinedTableData.length > 0 ? (
+                        combinedTableData.map((alert, i) => {
+                          const msg = alert.alert || alert.message || "";
+                          const ts = alert.timestamp || "";
+
+                          let icon = "⚪";
+                          if (msg.toLowerCase().includes("aborted") || msg.toLowerCase().includes("stopped")) icon = "🔴";
+                          else if (msg.toLowerCase().includes("invalid")) icon = "🟡";
+                          else if (msg.toLowerCase().includes("ready")) icon = "🟢";
+
+                          return (
+                            <li key={i}>
+                              <span className="font-medium">{icon}</span> {msg}{" "}
+                              <span className="text-gray-500">({ts})</span>
+                            </li>
+                          );
+                        })
+                      ) : (
+                        <li className="text-gray-400 italic">No recent alerts</li>
+                      )}
+                    </ul>
+                  </div>
+
+                </div>
+
+                {/* Manual Log Table */}
+                <div className="w-full md:w-2/3">
+                  <h3 className="text-xl font-semibold text-center text-gray-800 mb-4">Manual Log Table</h3>
+                  {manualTableData.length > 0 && (
+                    <div className="mt-6 overflow-x-auto h-[600px]">
+                      <table className="table-auto border-collapse border border-gray-400 w-full">
+                        <thead>
+                          <tr className="bg-gray-200">
+                            <th className="border px-4 py-2">Start Date & Time</th>
+                            <th className="border px-4 py-2">End Date & Time</th>
+                            <th className="border px-4 py-2">Feed Rate</th>
+                            <th className="border px-4 py-2">Sprinkle Rate</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {manualTableData.map((log, i) => (
+                            <tr key={i}>
+                              <td className="border px-4 py-2">{log.manual_start_time}</td>
+                              <td className="border px-4 py-2">{log.manual_end_time}</td>
+                              <td className="border px-4 py-2">{log.manual_feed_rate}</td>
+                              <td className="border px-4 py-2">{log.manual_sprinkle_rate}</td>
+
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+
           )}
         </div>
       </div>
