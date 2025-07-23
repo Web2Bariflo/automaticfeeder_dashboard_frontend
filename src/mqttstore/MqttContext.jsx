@@ -1,5 +1,6 @@
 import React, { createContext, useEffect, useState } from "react";
 import mqtt from "mqtt";
+import { useContext } from "react";
 
 export const MqttContext = createContext();
 
@@ -10,6 +11,8 @@ export const MqttProvider = ({ children }) => {
   const [autoLog, setAutoLog] = useState([]);
   const [receivedWifiStatus, setReceivedWifiStatus] = useState("Disconnected");
   const [alertMessage, setAlertMessage] = useState(""); // ✅ Alert state
+  const [loggedUserData, setLoggedUserData] = useState(null);
+
 
   useEffect(() => {
     const mqttClient = mqtt.connect({
@@ -26,8 +29,6 @@ export const MqttProvider = ({ children }) => {
       setIsConnected(true);
 
       // ✅ Subscribe to all required topics
-      // mqttClient.subscribe("123/data");
-      // mqttClient.subscribe("topic/subscribe/data");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/auto/status");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
@@ -67,10 +68,6 @@ export const MqttProvider = ({ children }) => {
         });
       }
 
-
-
-       
-
       // ✅ Process alert message
       if (topic === "auto_feeder/BFL_FdtryA001/system/alert") {
         setAlertMessage(message);
@@ -97,7 +94,11 @@ export const MqttProvider = ({ children }) => {
       console.warn("❌ MQTT client not connected");
     }
   };
-
+  
+    const storeDataInLS = (userData) => {
+    setLoggedUserData(userData);
+    return localStorage.setItem("loggedData", JSON.stringify(userData))
+  }
   return (
     <MqttContext.Provider
       value={{
@@ -107,10 +108,15 @@ export const MqttProvider = ({ children }) => {
         publishMessage,
         autoLog,
         receivedWifiStatus,
-        alertMessage, // ✅ Expose alertMessage to consumers
+        alertMessage,
+        storeDataInLS,
+        loggedUserData,
       }}
     >
       {children}
     </MqttContext.Provider>
+    
   );
 };
+
+export const useMqtt = () => useContext(MqttContext);

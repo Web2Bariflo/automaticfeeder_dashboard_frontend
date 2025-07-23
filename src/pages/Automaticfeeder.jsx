@@ -35,14 +35,8 @@ const AutomaticFeederDashboard = () => {
   const [autotabledata, setAutoTableData] = useState([]);
   const [manualTableData, setManualTableData] = useState([]);
   const [manualSubmitPending, setManualSubmitPending] = useState(false);
-  // const [allLogs, setAllLogs] = useState([]);
   const [combinedTableData, setCombinedTableData] = useState([]);
-
   const now = new Date();
-
-  // const [refreshLogs, setRefreshLogs] = useState(true);
-  // const [refreshManualLogs, setRefreshManualLogs] = useState(true);      F
-
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
 
   useEffect(() => {
@@ -177,52 +171,93 @@ const AutomaticFeederDashboard = () => {
     return `${hours}:${minutes} ${day}:${month}:${year}`;
   };
 
-  const handleSetSchedule = () => {
-    const usedFeedRate = autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
-    const usedSprinkleRate = autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
+const handleSetSchedule = () => {
+  const usedFeedRate =
+    autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+  const usedSprinkleRate =
+    autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
 
-    const enrichedSchedule = schedule.map(s => {
-      const [startH, startM] = s.start.split(':').map(Number);
-      const [endH, endM] = s.end.split(':').map(Number);
-      const now = new Date();
-      const startTime = new Date(now);
-      const endTime = new Date(now);
-      startTime.setHours(startH, startM, 0);
-      endTime.setHours(endH, endM, 0);
-      let duration = (endTime - startTime) / (1000 * 60);
-      if (duration < 0) duration += 24 * 60;
-      return {
-        ...s,
-        duration: Math.round(duration),
-        fullStart: formatDateTime(startTime),
-        fullEnd: formatDateTime(endTime)
-      };
-    });
-
-
-
-    enrichedSchedule.forEach(s => {
-      const message = `${s.start},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
-      publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
-    });
-
-    const logs = enrichedSchedule.map(s => ({
-      auto_start_time: s.fullStart,
-      auto_end_time: s.fullEnd,
-      auto_feed_rate: usedFeedRate,
-      auto_sprinkle_rate: usedSprinkleRate,
-      auto_duration: String(s.duration),
-      auto_status: "completed"
-    }));
-
-    setAutoLog(logs);
-    setActiveAutoSchedules(enrichedSchedule);
-
-    const timeFieldsFilled = schedule.every(s => s.start && s.end);
-    if (timeFieldsFilled) {
-      setShouldSubmitAutoLog(true);
-    }
+  // Convert 12-hour time string (e.g. "11:31 AM") to 24-hour "HH:mm"
+  const parseTime12to24 = (time12h) => {
+    const [time, modifier] = time12h.split(" ");
+    let [hours, minutes] = time.split(":").map(Number);
+    if (modifier === "PM" && hours !== 12) hours += 12;
+    if (modifier === "AM" && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   };
+
+  // Extract "HH:mm" from full date-time string like "11:31 23:07:2025"
+  const extractTimeHHmm = (fullDateTimeStr) => {
+    if (!fullDateTimeStr) return null;
+    return fullDateTimeStr.split(" ")[0]; // just get "11:31" from "11:31 23:07:2025"
+  };
+
+  // Check if any slot start/end time pair exactly matches any from autotabledata 
+  for (const slot of schedule) {
+    const slotStart24 = parseTime12to24(slot.start);
+    const slotEnd24 = parseTime12to24(slot.end);
+
+    const duplicate = autotabledata.find(
+      (log) =>
+        extractTimeHHmm(log.auto_start_time) === slotStart24 &&
+        extractTimeHHmm(log.auto_end_time) === slotEnd24
+    );
+
+    if (duplicate) {
+      window.alert(
+        `Cannot schedule slot ${slot.start} - ${slot.end} again as it already exists in schedule.`
+      );
+      return; // block scheduling
+    }
+  }
+
+  // No duplicates found, proceed with your existing saving logic
+
+  const enrichedSchedule = schedule.map((s) => {
+    const start24 = parseTime12to24(s.start);
+    const end24 = parseTime12to24(s.end);
+    const now = new Date();
+
+    const [startH, startM] = start24.split(":").map(Number);
+    const [endH, endM] = end24.split(":").map(Number);
+
+    const startTime = new Date(now);
+    const endTime = new Date(now);
+    startTime.setHours(startH, startM, 0, 0);
+    endTime.setHours(endH, endM, 0, 0);
+    if (endTime <= startTime) endTime.setDate(endTime.getDate() + 1);
+
+    const duration = Math.round((endTime - startTime) / 60000); // minutes
+
+    return {
+      ...s,
+      duration,
+      fullStart: formatDateTime(startTime),
+      fullEnd: formatDateTime(endTime),
+    };
+  });
+
+  enrichedSchedule.forEach((s) => {
+    const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+    publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
+  });
+
+  const logs = enrichedSchedule.map((s) => ({
+    auto_start_time: s.fullStart,
+    auto_end_time: s.fullEnd,
+    auto_feed_rate: usedFeedRate,
+    auto_sprinkle_rate: usedSprinkleRate,
+    auto_duration: String(s.duration),
+    auto_status: "completed",
+  }));
+
+  setAutoLog(logs);
+  setActiveAutoSchedules(enrichedSchedule);
+  if (schedule.every((s) => s.start && s.end)) {
+    setShouldSubmitAutoLog(true);
+  }
+};
+
 
   const handleAbortAuto = () => {
     const now = new Date();
@@ -257,8 +292,6 @@ const AutomaticFeederDashboard = () => {
       auto_status: "aborted"
     };
 
-
-
     setAutoLog(prev => {
       const updated = [...prev];
       const index = updated.findIndex(log => log.auto_start_time === running.start);
@@ -275,7 +308,6 @@ const AutomaticFeederDashboard = () => {
     setAutoSprinkleRate("");
     setSchedule([{ start: "", end: "" }]);
     setActiveAutoSchedules([]);
-
     // console.log("🛑 Auto mode aborted.");
   };
 
@@ -379,7 +411,6 @@ const AutomaticFeederDashboard = () => {
         // console.error('mannual error', err);
       }
     };
-
     mannualTable();
 
     const intervalId = setInterval(() => {
@@ -409,11 +440,6 @@ const AutomaticFeederDashboard = () => {
     }
   }, [alertMessage]);
 
-  // 🚫 Removed this block completely (Abort logic)
-  // const handleAbortManual = () => {
-  //   ...
-  // };
-
   useEffect(() => {
     if (!alertMessage) return;
 
@@ -426,7 +452,6 @@ const AutomaticFeederDashboard = () => {
       }
     }
   })
-
 
   // ✅ Manual abort logic (updated only this block)
   const handleAbortManual = () => {
@@ -445,7 +470,6 @@ const AutomaticFeederDashboard = () => {
         lastEntry.manual_status = 'aborted';
         setManualSubmitPending(true); // ✅ trigger submit only once
       }
-
       return updated;
     });
 
@@ -453,14 +477,6 @@ const AutomaticFeederDashboard = () => {
     setManualSprinkleRate('');
     // console.log('Manual mode aborted.');
   };
-
-  const STATUS_COLORS = {
-    scheduled: "bg-yellow-500",
-    running: "bg-green-500",
-    ended: "bg-blue-500",
-    unknown: "bg-red-500", // 👈 fallback color
-  };
-
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -471,18 +487,29 @@ const AutomaticFeederDashboard = () => {
         // console.error("Error fetching logs:", err);
       }
     };
-
     fetchLogs(); // initial call
 
     const intervalId = setInterval(() => {
       fetchLogs(); // polling every second
     }, 1000);
-
     return () => clearInterval(intervalId); // cleanup on unmount
   }, []);
 
+  const getStatusColor = (status) => {
+    const lower = status.toLowerCase();
 
-
+    if (lower.includes("running")) {
+      return "bg-green-500";
+    } else if (lower.includes("stopped")) {
+      return "bg-red-500"; // check this before 'stop'
+    } else if (lower.includes("stop")) {
+      return "bg-red-500";
+    } else if (lower.includes("schedule") || lower.includes("starting soon")) {
+      return "bg-yellow-400";
+    } else {
+      return "bg-white-50";
+    }
+  };
 
   return (
     <div className="flex flex-col h-full px-10">
@@ -567,23 +594,24 @@ const AutomaticFeederDashboard = () => {
         </div>
         <div className="flex justify-between items-center py-2 rounded sm:mb-2 w-full">
           <div className="flex items-center gap-2">
-            <span
-            // className={`w-3 h-3 rounded-full ${mode === "auto"
-            //     ? STATUS_COLORS[autostatus.toLowerCase()] || "bg-gray-500"
-            //     : mode === "manual"
-            //       ? STATUS_COLORS[manualstatus.toLowerCase()] || "bg-gray-500"
-            //       : "bg-gray-500"
-            //   }`}
-            />
-            <span className="text-sm font-semibold text-gray-700">
-              {mode === "auto"
-                ? autostatus
-                : mode === "manual"
-                  ? manualstatus
-                  : ""}
-            </span>
+            <div className="flex items-center gap-2">
+              {(mode === "auto" && autostatus) || (mode === "manual" && manualstatus) ? (
+                <div className="flex items-center space-x-2">
+                  <span
+                    className={`w-3 h-3 rounded-full ${mode === "auto"
+                      ? getStatusColor(autostatus)
+                      : mode === "manual"
+                        ? getStatusColor(manualstatus)
+                        : "bg-gray-400"
+                      }`}
+                  ></span>
+                  <span className="text-sm font-medium text-gray-700">
+                    {mode === "auto" ? autostatus : mode === "manual" ? manualstatus : ""}
+                  </span>
+                </div>
+              ) : null}
+            </div>
           </div>
-
 
           <span className="text-sm font-semibold text-gray-700">
             {alert || "No alerts"}
@@ -614,14 +642,12 @@ const AutomaticFeederDashboard = () => {
                     <div className="bg-white px-2 py-4 rounded-xl shadow-md border border-blue-500 mt-12">
                       <div className="flex justify-between items-center">
                         <h3 className="text-xl font-semibold text-gray-800 flex items-center gap-1">
-                          Feeding Schedule:
-                          <span className="text-xs text-gray-600"> Default Rates : </span>
+                          Feeding Schedule -
+                          <span className="text-md text-gray-600"> Default Rates :  </span>
                           <span className="text-xs text-blue-600 bg-blue-100 border border-blue-300 px-1 py-0.5 rounded-md">
                             60 | 3000
                           </span>
                         </h3>
-
-
                       </div>
 
                       {/* Feed & Sprinkle Rate Inputs */}
@@ -645,7 +671,6 @@ const AutomaticFeederDashboard = () => {
                               })}
                             </datalist>
                           </label>
-
                         </div>
 
                         {/* Auto Sprinkle Rate */}
@@ -662,16 +687,14 @@ const AutomaticFeederDashboard = () => {
                               placeholder="Enter or select"
                             />
                             <datalist id="sprinkleRates">
-                              {[...Array(5)].map((_, i) => {
-                                const value = 2000 + i * 1000;
+                              {[...Array(4)].map((_, i) => {
+                                const value = 1000 + i * 1000;
                                 return <option key={value} value={value} />;
                               })}
                             </datalist>
                           </label>
-
                         </div>
                       </div>
-
 
                       {/* Time Slots */}
                       <div className="space-y-4 mt-6">
@@ -716,17 +739,6 @@ const AutomaticFeederDashboard = () => {
                         >
                           Save Schedule
                         </button>
-
-                        {/* <button
-                          onClick={() => {
-                            setManualFeedRate(DEFAULT_FEED_RATE);
-                            setManualSprinkleRate(DEFAULT_SPRINKLE_RATE);
-                          }}
-                          className="px-4 py-2 bg-orange-500 hover:bg-orange-700 rounded-lg transition-colors text-white"
-                        >
-                          Reset to Default
-                        </button> */}
-
                       </div>
                     </div>
 
@@ -756,7 +768,6 @@ const AutomaticFeederDashboard = () => {
                         )}
                       </ul>
                     </div>
-
                   </div>
 
                   {/* RIGHT SIDE - Auto Log Table */}
@@ -798,20 +809,9 @@ const AutomaticFeederDashboard = () => {
             </div>
           )}
 
-
           {/* Manual Mode Section */}
           {mode === 'manual' && (
             <div className="relative">
-              {/* ✅ Abort button top-right */}
-              {/* <div className="absolute top-0 right-0">
-                <button
-                  onClick={handleAbortManual}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-md transition-colors"
-                >
-                  Abort
-                </button>
-              </div> */}
-
               <div className="flex flex-col md:flex-row justify-center items-start gap-6">
                 {/* Set Feeding Rates Card */}
                 <div className="w-full md:w-1/3">
@@ -872,8 +872,6 @@ const AutomaticFeederDashboard = () => {
                           {/* <span className="absolute right-3 top-2.5 text-gray-400 text-sm">ml/min</span> */}
                         </div>
                       </div>
-
-
                     </div>
 
                     {/* Apply Button */}
@@ -885,7 +883,6 @@ const AutomaticFeederDashboard = () => {
                         Apply Rates
                       </button>
                     </div>
-
 
                     {/* Manual Control */}
                     <div className="space-y-4 mt-6">
@@ -933,7 +930,6 @@ const AutomaticFeederDashboard = () => {
                       )}
                     </ul>
                   </div>
-
                 </div>
 
                 {/* Manual Log Table */}
@@ -967,7 +963,6 @@ const AutomaticFeederDashboard = () => {
                 </div>
               </div>
             </div>
-
           )}
         </div>
       </div>
