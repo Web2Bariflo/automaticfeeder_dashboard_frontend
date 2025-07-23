@@ -4,6 +4,8 @@ import { MqttContext } from '../mqttstore/MqttContext.jsx';
 import axios from 'axios';
 import { IoWifiSharp } from 'react-icons/io5';
 const apiUrl = import.meta.env.VITE_API_URL;
+import { useNavigate } from "react-router-dom";
+
 
 const AutomaticFeederDashboard = () => {
   const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
@@ -11,6 +13,9 @@ const AutomaticFeederDashboard = () => {
   const [mode, setMode] = useState(() =>
     localStorage.getItem('feeder_mode') || 'auto'
   );
+
+  const navigate = useNavigate();
+
 
   // Separate states for auto and manual modes
   const [autoFeedRate, setAutoFeedRate] = useState("");
@@ -171,92 +176,92 @@ const AutomaticFeederDashboard = () => {
     return `${hours}:${minutes} ${day}:${month}:${year}`;
   };
 
-const handleSetSchedule = () => {
-  const usedFeedRate =
-    autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
-  const usedSprinkleRate =
-    autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
+  const handleSetSchedule = () => {
+    const usedFeedRate =
+      autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+    const usedSprinkleRate =
+      autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
 
-  // Convert 12-hour time string (e.g. "11:31 AM") to 24-hour "HH:mm"
-  const parseTime12to24 = (time12h) => {
-    const [time, modifier] = time12h.split(" ");
-    let [hours, minutes] = time.split(":").map(Number);
-    if (modifier === "PM" && hours !== 12) hours += 12;
-    if (modifier === "AM" && hours === 12) hours = 0;
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-  };
-
-  // Extract "HH:mm" from full date-time string like "11:31 23:07:2025"
-  const extractTimeHHmm = (fullDateTimeStr) => {
-    if (!fullDateTimeStr) return null;
-    return fullDateTimeStr.split(" ")[0]; // just get "11:31" from "11:31 23:07:2025"
-  };
-
-  // Check if any slot start/end time pair exactly matches any from autotabledata 
-  for (const slot of schedule) {
-    const slotStart24 = parseTime12to24(slot.start);
-    const slotEnd24 = parseTime12to24(slot.end);
-
-    const duplicate = autotabledata.find(
-      (log) =>
-        extractTimeHHmm(log.auto_start_time) === slotStart24 &&
-        extractTimeHHmm(log.auto_end_time) === slotEnd24
-    );
-
-    if (duplicate) {
-      window.alert(
-        `Cannot schedule slot ${slot.start} - ${slot.end} again as it already exists in schedule.`
-      );
-      return; // block scheduling
-    }
-  }
-
-  // No duplicates found, proceed with your existing saving logic
-
-  const enrichedSchedule = schedule.map((s) => {
-    const start24 = parseTime12to24(s.start);
-    const end24 = parseTime12to24(s.end);
-    const now = new Date();
-
-    const [startH, startM] = start24.split(":").map(Number);
-    const [endH, endM] = end24.split(":").map(Number);
-
-    const startTime = new Date(now);
-    const endTime = new Date(now);
-    startTime.setHours(startH, startM, 0, 0);
-    endTime.setHours(endH, endM, 0, 0);
-    if (endTime <= startTime) endTime.setDate(endTime.getDate() + 1);
-
-    const duration = Math.round((endTime - startTime) / 60000); // minutes
-
-    return {
-      ...s,
-      duration,
-      fullStart: formatDateTime(startTime),
-      fullEnd: formatDateTime(endTime),
+    // Convert 12-hour time string (e.g. "11:31 AM") to 24-hour "HH:mm"
+    const parseTime12to24 = (time12h) => {
+      const [time, modifier] = time12h.split(" ");
+      let [hours, minutes] = time.split(":").map(Number);
+      if (modifier === "PM" && hours !== 12) hours += 12;
+      if (modifier === "AM" && hours === 12) hours = 0;
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
     };
-  });
 
-  enrichedSchedule.forEach((s) => {
-    const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
-    publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
-  });
+    // Extract "HH:mm" from full date-time string like "11:31 23:07:2025"
+    const extractTimeHHmm = (fullDateTimeStr) => {
+      if (!fullDateTimeStr) return null;
+      return fullDateTimeStr.split(" ")[0]; // just get "11:31" from "11:31 23:07:2025"
+    };
 
-  const logs = enrichedSchedule.map((s) => ({
-    auto_start_time: s.fullStart,
-    auto_end_time: s.fullEnd,
-    auto_feed_rate: usedFeedRate,
-    auto_sprinkle_rate: usedSprinkleRate,
-    auto_duration: String(s.duration),
-    auto_status: "completed",
-  }));
+    // Check if any slot start/end time pair exactly matches any from autotabledata 
+    for (const slot of schedule) {
+      const slotStart24 = parseTime12to24(slot.start);
+      const slotEnd24 = parseTime12to24(slot.end);
 
-  setAutoLog(logs);
-  setActiveAutoSchedules(enrichedSchedule);
-  if (schedule.every((s) => s.start && s.end)) {
-    setShouldSubmitAutoLog(true);
-  }
-};
+      const duplicate = autotabledata.find(
+        (log) =>
+          extractTimeHHmm(log.auto_start_time) === slotStart24 &&
+          extractTimeHHmm(log.auto_end_time) === slotEnd24
+      );
+
+      if (duplicate) {
+        window.alert(
+          `Cannot schedule slot ${slot.start} - ${slot.end} again as it already exists in schedule.`
+        );
+        return; // block scheduling
+      }
+    }
+
+    // No duplicates found, proceed with your existing saving logic
+
+    const enrichedSchedule = schedule.map((s) => {
+      const start24 = parseTime12to24(s.start);
+      const end24 = parseTime12to24(s.end);
+      const now = new Date();
+
+      const [startH, startM] = start24.split(":").map(Number);
+      const [endH, endM] = end24.split(":").map(Number);
+
+      const startTime = new Date(now);
+      const endTime = new Date(now);
+      startTime.setHours(startH, startM, 0, 0);
+      endTime.setHours(endH, endM, 0, 0);
+      if (endTime <= startTime) endTime.setDate(endTime.getDate() + 1);
+
+      const duration = Math.round((endTime - startTime) / 60000); // minutes
+
+      return {
+        ...s,
+        duration,
+        fullStart: formatDateTime(startTime),
+        fullEnd: formatDateTime(endTime),
+      };
+    });
+
+    enrichedSchedule.forEach((s) => {
+      const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+      publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
+    });
+
+    const logs = enrichedSchedule.map((s) => ({
+      auto_start_time: s.fullStart,
+      auto_end_time: s.fullEnd,
+      auto_feed_rate: usedFeedRate,
+      auto_sprinkle_rate: usedSprinkleRate,
+      auto_duration: String(s.duration),
+      auto_status: "completed",
+    }));
+
+    setAutoLog(logs);
+    setActiveAutoSchedules(enrichedSchedule);
+    if (schedule.every((s) => s.start && s.end)) {
+      setShouldSubmitAutoLog(true);
+    }
+  };
 
 
   const handleAbortAuto = () => {
@@ -454,29 +459,29 @@ const handleSetSchedule = () => {
   })
 
   // ✅ Manual abort logic (updated only this block)
-  const handleAbortManual = () => {
-    const timestamp = new Date().toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
+  // const handleAbortManual = () => {
+  //   const timestamp = new Date().toLocaleTimeString([], {
+  //     hour: '2-digit',
+  //     minute: '2-digit',
+  //     hour12: false,
+  //   });
 
-    setManualLog((prev) => {
-      const updated = [...prev];
-      const lastEntry = updated[updated.length - 1];
+  //   setManualLog((prev) => {
+  //     const updated = [...prev];
+  //     const lastEntry = updated[updated.length - 1];
 
-      if (lastEntry && !lastEntry.manual_end_time) {
-        lastEntry.manual_end_time = 'aborted';
-        lastEntry.manual_status = 'aborted';
-        setManualSubmitPending(true); // ✅ trigger submit only once
-      }
-      return updated;
-    });
+  //     if (lastEntry && !lastEntry.manual_end_time) {
+  //       // lastEntry.manual_end_time = 'aborted';
+  //       // lastEntry.manual_status = 'aborted';
+  //       setManualSubmitPending(true); // ✅ trigger submit only once
+  //     }
+  //     return updated;
+  //   });
 
-    setManualFeedRate('');
-    setManualSprinkleRate('');
-    // console.log('Manual mode aborted.');
-  };
+  //   setManualFeedRate('');
+  //   setManualSprinkleRate('');
+  //   // console.log('Manual mode aborted.');
+  // };
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -558,6 +563,8 @@ const handleSetSchedule = () => {
             </div>
           </div>
 
+
+
           {/* Mode Switch */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-center space-y-2 sm:space-y-0 sm:space-x-3 w-full">
             <span className="text-base font-medium text-gray-700 text-center sm:text-left">Select Mode:</span>
@@ -592,6 +599,16 @@ const handleSetSchedule = () => {
             </div>
           </div>
         </div>
+        <button
+          className="logOut ml-auto bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded flex me-4"
+          onClick={() => {
+            localStorage.clear();
+            navigate("/");
+          }}
+        >
+          LogOut
+        </button>
+
         <div className="flex justify-between items-center py-2 rounded sm:mb-2 w-full">
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2">
