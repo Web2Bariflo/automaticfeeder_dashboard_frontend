@@ -52,7 +52,7 @@ const AutomaticFeederDashboard = () => {
   useEffect(() => {
     // Example API call
     async function fetchOptions() {
-      const res = await axios.get("http://192.168.1.135:8001/feeder_predefiend/")
+      const res = await axios.get(`${apiUrl}/feeder_predefiend/`)
       console.log(res);
       setOptionsData(res.data)
     }
@@ -541,7 +541,7 @@ const AutomaticFeederDashboard = () => {
     );
 
     if (selectedItem) {
-      const res = await axios.post("http://192.168.1.135:8001/feeder/", {
+      const res = await axios.post(`${apiUrl}/feeder/`, {
         "percentage": selectedItem.percentage
       })
       if (res.status === 201) {
