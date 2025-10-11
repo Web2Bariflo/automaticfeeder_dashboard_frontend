@@ -41,8 +41,27 @@ const AutomaticFeederDashboard = () => {
   const [manualTableData, setManualTableData] = useState([]);
   const [manualSubmitPending, setManualSubmitPending] = useState(false);
   const [combinedTableData, setCombinedTableData] = useState([]);
+
+  const [optionsData, setOptionsData] = useState([]);
+  const [selected, setSelected] = useState("");
+
   const now = new Date();
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
+
+
+  useEffect(() => {
+    // Example API call
+    async function fetchOptions() {
+      const res = await axios.get("http://192.168.1.135:8001/feeder_predefiend/")
+      console.log(res);
+      setOptionsData(res.data)
+    }
+
+    fetchOptions();
+  }, []);
+  console.log(selected);
+
+
 
   useEffect(() => {
     if (!client || !isConnected) return;
@@ -516,6 +535,29 @@ const AutomaticFeederDashboard = () => {
     }
   };
 
+  const handleOptionSubmit = async () => {
+    const selectedItem = optionsData.find(
+      (item) => item.percentage === Number(selected)
+    );
+
+    if (selectedItem) {
+      const res = await axios.post("http://192.168.1.135:8001/feeder/", {
+        "percentage": selectedItem.percentage
+      })
+      if (res.status === 201) {
+        publishMessage('auto_feeder/BFL_FdtryA001/door/set_position', `${selectedItem.point_value}`);
+        // console.log("Percentage:", selectedItem.percentage);
+        // console.log("Point Value:", selectedItem.point_value);
+      } else {
+        console.log("api related error");
+      }
+    } else {
+      console.log("No option selected or invalid selection");
+    }
+  };
+
+
+
   return (
     <div className="flex flex-col h-full px-10">
       {/* Connection Status Panel */}
@@ -608,6 +650,29 @@ const AutomaticFeederDashboard = () => {
         >
           LogOut
         </button>
+
+        <div className="flex items-center gap-3">
+          <select
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+            className="border border-gray-300 rounded-lg px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">Select...</option>
+            {optionsData.map((item) => (
+              <option key={item.id} value={item.percentage}>
+                {item.percentage}%
+              </option>
+            ))}
+          </select>
+
+          <button
+            onClick={handleOptionSubmit}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
+          >
+            Submit
+          </button>
+        </div>
+
 
         <div className="flex justify-between items-center py-2 rounded sm:mb-2 w-full">
           <div className="flex items-center gap-2">
