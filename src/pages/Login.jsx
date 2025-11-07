@@ -68,7 +68,11 @@ const LogIn = () => {
     <div className="min-h-screen flex items-center justify-center bg-gray-100">
       <div className="bg-white p-8 rounded-2xl shadow-md w-full max-w-sm">
         <h2 className="text-2xl font-bold mb-6 text-center text-gray-800">
+<<<<<<< HEAD
           {showForgotPassword ? 'Reset Password for Automatic Feeder' : 'Login to Automatic Feeder'}
+=======
+          {showForgotPassword ? 'Reset Password' : 'Login'}
+>>>>>>> 1178d4e (updated code)
         </h2>
 
         {!showForgotPassword ? (
@@ -117,7 +121,11 @@ const LogIn = () => {
                 }}
                 className="text-sm text-blue-600 hover:underline"
               >
+<<<<<<< HEAD
                 Forgot Password?
+=======
+                Forgot password?
+>>>>>>> 1178d4e (updated code)
               </button>
             </div>
           </>
@@ -161,7 +169,11 @@ const LogIn = () => {
                 }}
                 className="text-sm text-blue-600 hover:underline"
               >
+<<<<<<< HEAD
                 Back to Login
+=======
+                Back to login
+>>>>>>> 1178d4e (updated code)
               </button>
             </div>
           </form>

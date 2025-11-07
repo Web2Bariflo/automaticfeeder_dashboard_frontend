@@ -2,13 +2,19 @@
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { MqttContext } from '../mqttstore/MqttContext.jsx';
 import axios from 'axios';
-import { IoWifiSharp } from 'react-icons/io5';
+// import { IoWifiSharp } from 'react-icons/io5'; 
+import { IoWifiSharp, IoBatteryFull, IoBatteryHalf, IoBatteryDead , IoArrowForwardSharp } from 'react-icons/io5';
+import { IoFlash } from "react-icons/io5";
+
 const apiUrl = import.meta.env.VITE_API_URL;
 import { useNavigate } from "react-router-dom";
 
 
 const AutomaticFeederDashboard = () => {
-  const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage } = useContext(MqttContext);
+  const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage, batteryState,
+    acPowerStatus,
+    bmsOnlineStatus,
+    bmsEvents, IoBatteryCharging } = useContext(MqttContext);
 
   const [mode, setMode] = useState(() =>
     localStorage.getItem('feeder_mode') || 'auto'
@@ -41,14 +47,18 @@ const AutomaticFeederDashboard = () => {
   const [manualTableData, setManualTableData] = useState([]);
   const [manualSubmitPending, setManualSubmitPending] = useState(false);
   const [combinedTableData, setCombinedTableData] = useState([]);
+<<<<<<< HEAD
 
   const [optionsData, setOptionsData] = useState([]);
   const [selected, setSelected] = useState("");
 
+=======
+>>>>>>> 1178d4e (updated code)
   const now = new Date();
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
 
 
+<<<<<<< HEAD
   useEffect(() => {
     // Example API call
     async function fetchOptions() {
@@ -60,6 +70,11 @@ const AutomaticFeederDashboard = () => {
     fetchOptions();
   }, []);
   console.log(selected);
+=======
+  const [batteryLevel, setBatteryLevel] = useState(0);
+  const [batteryStatus, setBatteryStatus] = useState("Disconnected");
+  const [visibleEvent, setVisibleEvent] = useState(null);
+>>>>>>> 1178d4e (updated code)
 
 
 
@@ -117,6 +132,83 @@ const AutomaticFeederDashboard = () => {
     return () => clearTimeout(timer);
   }, [receivedWifiStatus]);
 
+
+  // battery
+
+  const getBatteryLevel = (state) => {
+    switch (state) {
+      case "discharged": return 10;
+      case "idle": return 50;
+      case "charging": return 75;
+      case "full": return 100;
+      default: return 0;
+    }
+  };
+
+  const getBatteryIcon = () => {
+    switch (batteryState?.toLowerCase()) {
+      case "discharged":
+        return <IoBatteryDead className="w-6 h-6 text-red-600" />;
+      case "idle":
+        return <IoBatteryHalf className="w-6 h-6 text-yellow-500" />;
+      case "charging":
+        return (
+          <div className="relative">
+            <IoBatteryFull className="w-6 h-6 text-blue-500" />
+            <IoFlash className="absolute top-0 left-0 w-3 h-3 text-white animate-pulse" />
+          </div>
+        );
+      case "full":
+        return <IoBatteryFull className="w-6 h-6 text-green-600" />;
+      default:
+        return <IoBatteryLow className="w-6 h-6 text-gray-400" />;
+    }
+  };
+
+
+  const getACIcon = () => acPowerStatus === "ON"
+    ? <span className="text-green-600 font-semibold">⚡ AC ON</span>
+    : <span className="text-red-600 font-semibold">⚠️ AC OFF</span>;
+
+  const getBMSStatusIcon = () => bmsOnlineStatus === "online"
+    ? <span className="text-green-600 font-semibold">● Online</span>
+    : <span className="text-gray-400 font-semibold">● Offline</span>;
+
+
+  // const renderBMSEvents = () => {
+  //   return bmsEvents.map((e, i) => {
+  //     let msg = "";
+  //     switch (e.message) {
+  //       case "charge_started": msg = "Battery charging started"; break;
+  //       case "charge_stopped": msg = "Battery fully charged"; break;
+  //       case "charge_timeout": msg = "Charging stopped - safety timeout"; break;
+  //       case "ac_lost": msg = "⚠️ AC POWER LOST"; break;
+  //       default: msg = e.message;
+  //     }
+  //     return <li key={i}>{msg} - {e.timestamp}</li>;
+  //   });
+  // };
+
+  {/* 📢 Floating Event Message (Top-Right Corner) */ }
+  {
+    bmsEvents.length > 0 && (
+      <div
+        key={bmsEvents[0].message}
+        className="fixed top-4 right-6 z-50 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold shadow-lg animate-pulse transition-all duration-300"
+      >
+        📢 {bmsEvents[0].message}
+      </div>
+    )
+  }
+
+  useEffect(() => {
+    if (bmsEvents.length > 0) {
+      const timer = setTimeout(() => {
+        setBmsEvents([]);
+      }, 5000); // remove after 5 seconds
+      return () => clearTimeout(timer);
+    }
+  }, [bmsEvents]);
 
   useEffect(() => {
     if (receivedAutoData && receivedAutoData.feedRate && receivedAutoData.sprinkleRate) {
@@ -195,6 +287,34 @@ const AutomaticFeederDashboard = () => {
     return `${hours}:${minutes} ${day}:${month}:${year}`;
   };
 
+
+  // ✅ Battery topic subscription and message handling
+  useEffect(() => {
+    if (!client || !isConnected) return;
+
+    // Subscribe to battery topic
+    client.subscribe("auto_feeder/BFL_FdtryA001/system/battery");
+
+    const handleBatteryMessage = (topic, payload) => {
+      if (topic === "auto_feeder/BFL_FdtryA001/system/battery") {
+        try {
+          const message = JSON.parse(payload.toString());
+          setBatteryLevel(message.level || 0);
+          setBatteryStatus(message.status || "Disconnected");
+        } catch {
+          const level = parseInt(payload.toString());
+          if (!isNaN(level)) setBatteryLevel(level);
+          setBatteryStatus("Connected");
+        }
+      }
+    };
+
+    client.on("message", handleBatteryMessage);
+    return () => {
+      client.removeListener("message", handleBatteryMessage);
+    };
+  }, [client, isConnected]);
+
   const handleSetSchedule = () => {
     const usedFeedRate =
       autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
@@ -261,8 +381,13 @@ const AutomaticFeederDashboard = () => {
       };
     });
 
+<<<<<<< HEAD
     enrichedSchedule.forEach((s) => {
       const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+=======
+    enrichedSchedule.forEach(s => {
+      const message = `${s.start},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+>>>>>>> 1178d4e (updated code)
       publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
     });
 
@@ -489,6 +614,7 @@ const AutomaticFeederDashboard = () => {
   //     const updated = [...prev];
   //     const lastEntry = updated[updated.length - 1];
 
+<<<<<<< HEAD
   //     if (lastEntry && !lastEntry.manual_end_time) {
   //       // lastEntry.manual_end_time = 'aborted';
   //       // lastEntry.manual_status = 'aborted';
@@ -501,6 +627,20 @@ const AutomaticFeederDashboard = () => {
   //   setManualSprinkleRate('');
   //   // console.log('Manual mode aborted.');
   // };
+=======
+      if (lastEntry && !lastEntry.manual_end_time) {
+        lastEntry.manual_end_time = 'aborted';
+        lastEntry.manual_status = 'aborted';
+        setManualSubmitPending(true); // ✅ trigger submit only once
+      }
+      return updated;
+    });
+
+    setManualFeedRate('');
+    setManualSprinkleRate('');
+    // console.log('Manual mode aborted.');
+  };
+>>>>>>> 1178d4e (updated code)
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -521,6 +661,7 @@ const AutomaticFeederDashboard = () => {
 
   const getStatusColor = (status) => {
     const lower = status.toLowerCase();
+<<<<<<< HEAD
 
     if (lower.includes("running")) {
       return "bg-green-500";
@@ -555,8 +696,21 @@ const AutomaticFeederDashboard = () => {
       console.log("No option selected or invalid selection");
     }
   };
+=======
+>>>>>>> 1178d4e (updated code)
 
-
+    if (lower.includes("running")) {
+      return "bg-green-500";
+    } else if (lower.includes("stopped")) {
+      return "bg-red-500"; // check this before 'stop'
+    } else if (lower.includes("stop")) {
+      return "bg-red-500";
+    } else if (lower.includes("schedule") || lower.includes("starting soon")) {
+      return "bg-yellow-400";
+    } else {
+      return "bg-white-50";
+    }
+  };
 
   return (
     <div className="flex flex-col h-full px-10">
@@ -583,26 +737,95 @@ const AutomaticFeederDashboard = () => {
           {/* Status & Wi-Fi Row (only mobile) */}
           <div className="flex justify-between sm:block">
             {/* Status Indicator on LEFT */}
-            <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
-              <span
-                className={`w-3 h-3 rounded-full ${cycleStatus === "complete"
-                  ? "bg-green-600"
-                  : cycleStatus === "incomplete"
-                    ? "bg-red-600"
-                    : "bg-yellow-500"
-                  }`}
-                title={`Cycle Status: ${cycleStatus}`}
-              />
-              <span className="text-sm font-semibold text-gray-700 capitalize">{cycleStatus}</span>
-            </div>
+
+
+<div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow mt-6">
+  {/* Status Dot */}
+  <span
+    className={`w-3 h-3 rounded-full ${
+      cycleStatus === "complete"
+        ? "bg-green-600"
+        : cycleStatus === "incomplete"
+        ? "bg-red-600"
+        : cycleStatus === null || cycleStatus === "null"
+        ? "bg-gray-400"
+        : "bg-yellow-500"
+    }`}
+    title={`Cycle Status: ${
+      cycleStatus === null || cycleStatus === "null" ? "Select Mode" : cycleStatus
+    }`}
+  />
+
+  {/* Text + Conditional Arrow */}
+  <span className="flex items-center gap-1 text-sm font-semibold text-gray-700 capitalize">
+    {cycleStatus === null || cycleStatus === "null" ? "Select Mode" : cycleStatus}
+    {(cycleStatus === null || cycleStatus === "null") && (
+      <IoArrowForwardSharp className="text-gray-700 text-sm" />
+    )}
+  </span>
+</div>
+
 
             {/* Wi-Fi Status (mobile right side) */}
-            <div className="flex items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow sm:hidden">
-              <IoWifiSharp
-                className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
-              />
-              <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
-            </div>
+            {/* 📢 Floating Event Message (Top-right, above both Wi-Fi and Battery) */}
+            {/* {bmsEvents.length > 0 && (
+              <div
+                key={bmsEvents[0].message}
+                className="fixed top-2 right-3 z-50 bg-blue-600 text-white text-xs font-semibold py-1 rounded-lg shadow-md animate-pulse sm:hidden"
+              >
+                📢 {bmsEvents[0].message}
+              </div>
+            )} */}
+
+            {/* 📶 Wi-Fi + 🔋 Battery row (mobile only) */}
+ {/* 📢 Event Message (Top-right above icons) */}
+{bmsEvents.length > 0 && (
+  <div
+    key={bmsEvents[0].message}
+    className="fixed top-2 right-3 z-50 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-lg shadow-md animate-pulse sm:hidden"
+  >
+    📢 {bmsEvents[0].message}
+  </div>
+)}
+
+{/* 📶 Wi-Fi + 🔋 Battery + ⚡ AC Power Row (Mobile Only) */}
+<div className="sm:hidden flex flex-col items-end absolute top-3 right-2">
+
+  {/* One-line icon row */}
+  <div className="flex items-center gap-3">
+    {/* Wi-Fi Icon */}
+    <IoWifiSharp
+      className={`text-lg ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
+      title={wifiStatus === "alive" ? "Connected" : "Disconnected"}
+    />
+
+    {/* Battery Icon */}
+    <div className="flex items-center gap-1">
+    {getBatteryIcon()}
+
+    
+    </div>
+
+    {/* AC Power Icon */}
+    {acPowerStatus === "ON" ? (
+      <IoFlash className="text-green-600 text-lg animate-pulse" title="AC ON" />
+    ) : (
+      
+      <IoFlash className="text-red-600 text-lg" title="AC OFF" />
+    )}
+  </div>
+
+  {/* Battery State Text (below icons) */}
+  <span className="text-[11px] font-medium text-gray-700 mt-1 me-8">
+    {batteryState
+      ? batteryState.charAt(0).toUpperCase() + batteryState.slice(1)
+      : "Unknown"}
+  </span>
+</div>
+
+
+
+
           </div>
 
 
@@ -631,13 +854,68 @@ const AutomaticFeederDashboard = () => {
                 Manual
               </button>
 
-            </div>
-            {/* Wi-Fi Status (desktop only) */}
-            <div className="hidden sm:flex absolute right-4 items-center gap-1 bg-gray-300 px-2 py-1 rounded shadow">
-              <IoWifiSharp
-                className={`w-5 h-5 ${wifiStatus === "alive" ? "text-green-600" : "text-red-600"}`}
-              />
-              <span className="text-sm font-semibold text-gray-700">{wifiStatus}</span>
+
+              {/* 📢 Floating Event Message (Top-Right Corner) */}
+              {visibleEvent && (
+                <div
+                  key={visibleEvent.message}
+                  className="fixed top-4 right-16 z-50 px-2 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold shadow-lg animate-pulse transition-all duration-300"
+                >
+                  📢 {visibleEvent.message}
+                </div>
+              )}
+
+
+              {/* Wi-Fi Status (desktop only) */}
+              <div className="hidden sm:flex absolute right-4 items-center gap-1 px-2 py-1 rounded">
+
+                {/* ✅ Status Section (Wi-Fi + Battery side-by-side) */}
+                <div className="relative flex flex-col items-center px-3 py-1.5 rounded-full text-gray-700">
+
+                  {/* 📢 Latest BMS Event Message (appears above battery row) */}
+                  {bmsEvents.length > 0 && (
+                    <div
+                      key={bmsEvents[0].message}
+                      className="absolute -top-10 right-0 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold shadow-md animate-pulse transition-all duration-300"
+                    >
+                      📢 {bmsEvents[0].message}
+                    </div>
+                  )}
+
+                  {/* 🔋 Combined Status Row — Wi-Fi + Battery + AC */}
+                  <div className="flex items-center gap-1">
+                    {/* 📶 Wi-Fi Indicator */}
+                    <div
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded-full transition-all duration-300 ${wifiStatus === "alive"
+                        ? "text-green-600"
+                        : "text-red-600"
+                        }`}
+                    >
+                      <IoWifiSharp className="text-lg" title="Wi-Fi Status" />
+                    </div>
+
+                    {/* 🔋 Battery Icon */}
+                    <div className="flex items-center gap-1">
+                      {getBatteryIcon()}
+                    </div>
+
+                    {/* ⚡ AC Power Status */}
+                    {acPowerStatus === "ON" ? (
+                      <IoFlash className="text-green-600 text-lg animate-pulse" title="AC ON" />
+                    ) : (
+                      <IoFlash className="text-red-600 text-lg" title="AC OFF" />
+                    )}
+                  </div>
+
+                  {/* 🔄 Battery State (below icons) */}
+                  <span className="text-sm font-medium mt-1">
+                    {batteryState
+                      ? batteryState.charAt(0).toUpperCase() + batteryState.slice(1)
+                      : "Unknown"}
+                  </span>
+                </div>
+
+              </div>
             </div>
           </div>
         </div>
