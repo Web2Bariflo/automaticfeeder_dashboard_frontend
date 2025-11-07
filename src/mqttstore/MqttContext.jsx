@@ -14,6 +14,13 @@ export const MqttProvider = ({ children }) => {
   const [loggedUserData, setLoggedUserData] = useState(null);
 
 
+    // ✅ Added BMS-related states
+  const [batteryState, setBatteryState] = useState("idle"); // discharged | idle | charging | full
+  const [acPowerStatus, setAcPowerStatus] = useState("OFF"); // ON | OFF
+  const [bmsOnlineStatus, setBmsOnlineStatus] = useState("offline"); // online | offline
+  const [bmsEvents, setBmsEvents] = useState([]); // list of latest BMS events
+
+
   useEffect(() => {
     const mqttClient = mqtt.connect({
       hostname: "mqttbroker.bc-pl.com",
@@ -33,9 +40,16 @@ export const MqttProvider = ({ children }) => {
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/auto/status");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/manual/status");
+
+
+      // ✅ Subscribe to new BMS topics
+      mqttClient.subscribe("bms/BFL_FdtryA001/battery_state");
+      mqttClient.subscribe("bms/BFL_FdtryA001/ac");
+      mqttClient.subscribe("bms/BFL_FdtryA001/online");
+      mqttClient.subscribe("bms/BFL_FdtryA001/event");
     });
 
-    mqttClient.on("message", (topic, payload , packet) => {
+    mqttClient.on("message", (topic, payload, packet) => {
       const message = payload.toString();
       setMessages((prev) => [...prev, { topic, message }]);
 
@@ -73,7 +87,35 @@ export const MqttProvider = ({ children }) => {
         setAlertMessage(message);
         console.log("🚨 Alert received:", message);
       }
+
+      // ✅ Handle new BMS topics
+      switch (topic) {
+        case "bms/BFL_FdtryA001/battery_state":
+          setBatteryState(message);
+          console.log("🔋 Battery State:", message);
+          break;
+
+        case "bms/BFL_FdtryA001/ac":
+          setAcPowerStatus(message);
+          console.log("⚡ AC Power:", message);
+          break;
+
+        case "bms/BFL_FdtryA001/online":
+          setBmsOnlineStatus(message);
+          console.log("🟢 BMS Online Status:", message);
+          break;
+
+        case "bms/BFL_FdtryA001/event":
+          console.log("📢 BMS Event:", message); // raw payload only
+          setBmsEvents((prev) => [{ message }, ...prev.slice(0, 9)]);
+          break;
+
+        default:
+          break;
+      }
     });
+
+    // });
 
     mqttClient.on("error", (err) => console.error("❌ MQTT error", err));
     mqttClient.on("close", () => {
@@ -94,8 +136,8 @@ export const MqttProvider = ({ children }) => {
       console.warn("❌ MQTT client not connected");
     }
   };
-  
-    const storeDataInLS = (userData) => {
+
+  const storeDataInLS = (userData) => {
     setLoggedUserData(userData);
     return localStorage.setItem("loggedData", JSON.stringify(userData))
   }
@@ -111,11 +153,18 @@ export const MqttProvider = ({ children }) => {
         alertMessage,
         storeDataInLS,
         loggedUserData,
+
+
+        // ✅ New BMS context values
+        batteryState,
+        acPowerStatus,
+        bmsOnlineStatus,
+        bmsEvents,
       }}
     >
       {children}
     </MqttContext.Provider>
-    
+
   );
 };
 
