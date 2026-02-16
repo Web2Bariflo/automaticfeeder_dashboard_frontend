@@ -13,14 +13,11 @@ export const MqttProvider = ({ children }) => {
   const [alertMessage, setAlertMessage] = useState(""); // ✅ Alert state
   const [loggedUserData, setLoggedUserData] = useState(null);
 
-<<<<<<< HEAD
-=======
   // ✅ Added BMS-related states
   const [batteryState, setBatteryState] = useState("idle"); // discharged | idle | charging | full
   const [acPowerStatus, setAcPowerStatus] = useState("OFF"); // ON | OFF
   const [bmsOnlineStatus, setBmsOnlineStatus] = useState("offline"); // online | offline
   const [bmsEvents, setBmsEvents] = useState([]); // list of latest BMS events
->>>>>>> 1178d4e (updated code)
 
   useEffect(() => {
     const mqttClient = mqtt.connect({
@@ -36,11 +33,7 @@ export const MqttProvider = ({ children }) => {
       console.log("✅ MQTT connected");
       setIsConnected(true);
 
-<<<<<<< HEAD
-      // ✅ Subscribe to all required topics
-=======
       // ✅ Subscribe to all existing required topics
->>>>>>> 1178d4e (updated code)
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alive");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/auto/status");
       mqttClient.subscribe("auto_feeder/BFL_FdtryA001/system/alert");
@@ -86,11 +79,7 @@ export const MqttProvider = ({ children }) => {
         });
       }
 
-<<<<<<< HEAD
-      // ✅ Process alert message
-=======
       // ✅ Process alert message (existing)
->>>>>>> 1178d4e (updated code)
       if (topic === "auto_feeder/BFL_FdtryA001/system/alert") {
         setAlertMessage(message);
         console.log("🚨 Alert received:", message);
@@ -142,13 +131,6 @@ export const MqttProvider = ({ children }) => {
       console.warn("❌ MQTT client not connected");
     }
   };
-<<<<<<< HEAD
-  
-    const storeDataInLS = (userData) => {
-    setLoggedUserData(userData);
-    return localStorage.setItem("loggedData", JSON.stringify(userData))
-  }
-=======
 
   // ✅ Store logged user (existing)
   const storeDataInLS = (userData) => {
@@ -156,7 +138,6 @@ export const MqttProvider = ({ children }) => {
     return localStorage.setItem("loggedData", JSON.stringify(userData));
   };
 
->>>>>>> 1178d4e (updated code)
   return (
     <MqttContext.Provider
       value={{
@@ -170,15 +151,12 @@ export const MqttProvider = ({ children }) => {
         alertMessage,
         storeDataInLS,
         loggedUserData,
-<<<<<<< HEAD
-=======
 
         // ✅ New BMS context values
         batteryState,
         acPowerStatus,
         bmsOnlineStatus,
         bmsEvents,
->>>>>>> 1178d4e (updated code)
       }}
     >
       {children}

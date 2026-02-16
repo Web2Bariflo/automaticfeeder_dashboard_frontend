@@ -47,18 +47,14 @@ const AutomaticFeederDashboard = () => {
   const [manualTableData, setManualTableData] = useState([]);
   const [manualSubmitPending, setManualSubmitPending] = useState(false);
   const [combinedTableData, setCombinedTableData] = useState([]);
-<<<<<<< HEAD
 
   const [optionsData, setOptionsData] = useState([]);
   const [selected, setSelected] = useState("");
 
-=======
->>>>>>> 1178d4e (updated code)
   const now = new Date();
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
 
 
-<<<<<<< HEAD
   useEffect(() => {
     // Example API call
     async function fetchOptions() {
@@ -70,11 +66,9 @@ const AutomaticFeederDashboard = () => {
     fetchOptions();
   }, []);
   console.log(selected);
-=======
   const [batteryLevel, setBatteryLevel] = useState(0);
   const [batteryStatus, setBatteryStatus] = useState("Disconnected");
   const [visibleEvent, setVisibleEvent] = useState(null);
->>>>>>> 1178d4e (updated code)
 
 
 
@@ -315,332 +309,115 @@ const AutomaticFeederDashboard = () => {
     };
   }, [client, isConnected]);
 
-  const handleSetSchedule = () => {
-    const usedFeedRate =
-      autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
-    const usedSprinkleRate =
-      autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
+const handleSetSchedule = () => {
+  const usedFeedRate =
+    autoFeedRate.trim() !== "" ? autoFeedRate : lastKnownFeedRate || DEFAULT_FEED_RATE;
+  const usedSprinkleRate =
+    autoSprinkleRate.trim() !== "" ? autoSprinkleRate : lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE;
 
-    // Convert 12-hour time string (e.g. "11:31 AM") to 24-hour "HH:mm"
-    const parseTime12to24 = (time12h) => {
-      const [time, modifier] = time12h.split(" ");
-      let [hours, minutes] = time.split(":").map(Number);
-      if (modifier === "PM" && hours !== 12) hours += 12;
-      if (modifier === "AM" && hours === 12) hours = 0;
-      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-    };
-
-    // Extract "HH:mm" from full date-time string like "11:31 23:07:2025"
-    const extractTimeHHmm = (fullDateTimeStr) => {
-      if (!fullDateTimeStr) return null;
-      return fullDateTimeStr.split(" ")[0]; // just get "11:31" from "11:31 23:07:2025"
-    };
-
-    // Check if any slot start/end time pair exactly matches any from autotabledata 
-    for (const slot of schedule) {
-      const slotStart24 = parseTime12to24(slot.start);
-      const slotEnd24 = parseTime12to24(slot.end);
-
-      const duplicate = autotabledata.find(
-        (log) =>
-          extractTimeHHmm(log.auto_start_time) === slotStart24 &&
-          extractTimeHHmm(log.auto_end_time) === slotEnd24
-      );
-
-      if (duplicate) {
-        window.alert(
-          `Cannot schedule slot ${slot.start} - ${slot.end} again as it already exists in schedule.`
-        );
-        return; // block scheduling
-      }
-    }
-
-    // No duplicates found, proceed with your existing saving logic
-
-    const enrichedSchedule = schedule.map((s) => {
-      const start24 = parseTime12to24(s.start);
-      const end24 = parseTime12to24(s.end);
-      const now = new Date();
-
-      const [startH, startM] = start24.split(":").map(Number);
-      const [endH, endM] = end24.split(":").map(Number);
-
-      const startTime = new Date(now);
-      const endTime = new Date(now);
-      startTime.setHours(startH, startM, 0, 0);
-      endTime.setHours(endH, endM, 0, 0);
-      if (endTime <= startTime) endTime.setDate(endTime.getDate() + 1);
-
-      const duration = Math.round((endTime - startTime) / 60000); // minutes
-
-      return {
-        ...s,
-        duration,
-        fullStart: formatDateTime(startTime),
-        fullEnd: formatDateTime(endTime),
-      };
-    });
-
-<<<<<<< HEAD
-    enrichedSchedule.forEach((s) => {
-      const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
-=======
-    enrichedSchedule.forEach(s => {
-      const message = `${s.start},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
->>>>>>> 1178d4e (updated code)
-      publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
-    });
-
-    const logs = enrichedSchedule.map((s) => ({
-      auto_start_time: s.fullStart,
-      auto_end_time: s.fullEnd,
-      auto_feed_rate: usedFeedRate,
-      auto_sprinkle_rate: usedSprinkleRate,
-      auto_duration: String(s.duration),
-      auto_status: "completed",
-    }));
-
-    setAutoLog(logs);
-    setActiveAutoSchedules(enrichedSchedule);
-    if (schedule.every((s) => s.start && s.end)) {
-      setShouldSubmitAutoLog(true);
-    }
+  // Convert 12-hour time string (e.g. "11:31 AM") to 24-hour "HH:mm"
+  const parseTime12to24 = (time12h) => {
+    const [time, modifier] = time12h.split(" ");
+    let [hours, minutes] = time.split(":").map(Number);
+    if (modifier === "PM" && hours !== 12) hours += 12;
+    if (modifier === "AM" && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   };
 
+  // Extract "HH:mm" from full date-time string like "11:31 23:07:2025"
+  const extractTimeHHmm = (fullDateTimeStr) => {
+    if (!fullDateTimeStr) return null;
+    return fullDateTimeStr.split(" ")[0]; // get "11:31" from "11:31 23:07:2025"
+  };
 
-  const handleAbortAuto = () => {
+  // ✅ Prevent duplicate schedules
+  for (const slot of schedule) {
+    const slotStart24 = parseTime12to24(slot.start);
+    const slotEnd24 = parseTime12to24(slot.end);
+
+    const duplicate = autotabledata.find(
+      (log) =>
+        extractTimeHHmm(log.auto_start_time) === slotStart24 &&
+        extractTimeHHmm(log.auto_end_time) === slotEnd24
+    );
+
+    if (duplicate) {
+      window.alert(
+        `Cannot schedule slot ${slot.start} - ${slot.end} again as it already exists in schedule.`
+      );
+      return; // block scheduling
+    }
+  }
+
+  // ✅ Enrich schedule entries
+  const enrichedSchedule = schedule.map((s) => {
+    const start24 = parseTime12to24(s.start);
+    const end24 = parseTime12to24(s.end);
     const now = new Date();
 
-    publishMessage("auto_feeder/BFL_FdtryA001/auto/abort", "");
+    const [startH, startM] = start24.split(":").map(Number);
+    const [endH, endM] = end24.split(":").map(Number);
 
-    const running = activeAutoSchedules.find(s => {
-      if (!s.start || !s.end) return false;
-      const [startH, startM] = s.start.split(":").map(Number);
-      const [endH, endM] = s.end.split(":").map(Number);
-      const start = new Date(now);
-      const end = new Date(now);
-      start.setHours(startH, startM, 0, 0);
-      end.setHours(endH, endM, 0, 0);
-      if (end <= start) end.setDate(end.getDate() + 1);
-      return now >= start && now < end;
-    });
-
-    if (!running) return;
-
-    const [startH, startM] = running.start.split(":").map(Number);
     const startTime = new Date(now);
+    const endTime = new Date(now);
     startTime.setHours(startH, startM, 0, 0);
-    const abortDuration = Math.round((now - startTime) / (1000 * 60));
+    endTime.setHours(endH, endM, 0, 0);
+    if (endTime <= startTime) endTime.setDate(endTime.getDate() + 1);
 
-    const abortLog = {
-      auto_start_time: `${startTime.getHours().toString().padStart(2, '0')}:${startTime.getMinutes().toString().padStart(2, '0')} ${startTime.getDate().toString().padStart(2, '0')}:${(startTime.getMonth() + 1).toString().padStart(2, '0')}:${startTime.getFullYear()}`,
-      auto_end_time: "aborted",
-      auto_feed_rate: autoFeedRate.trim() || lastKnownFeedRate || DEFAULT_FEED_RATE,
-      auto_sprinkle_rate: autoSprinkleRate.trim() || lastKnownSprinkleRate || DEFAULT_SPRINKLE_RATE,
-      auto_duration: String(abortDuration),
-      auto_status: "aborted"
+    const duration = Math.round((endTime - startTime) / 60000); // minutes
+
+    return {
+      ...s,
+      duration,
+      fullStart: formatDateTime(startTime),
+      fullEnd: formatDateTime(endTime),
     };
+  });
 
-    setAutoLog(prev => {
-      const updated = [...prev];
-      const index = updated.findIndex(log => log.auto_start_time === running.start);
-      if (index !== -1) {
-        updated[index] = abortLog;
-      } else {
-        updated.push(abortLog);
-      }
-      return updated;
-    });
+  // ✅ Publish MQTT schedule messages
+  enrichedSchedule.forEach((s) => {
+    const message = `${parseTime12to24(s.start)},${s.duration},${usedFeedRate},${usedSprinkleRate}`;
+    publishMessage("auto_feeder/BFL_FdtryA001/schedule", message);
+  });
 
+  // ✅ Prepare logs
+  const logs = enrichedSchedule.map((s) => ({
+    auto_start_time: s.fullStart,
+    auto_end_time: s.fullEnd,
+    auto_feed_rate: usedFeedRate,
+    auto_sprinkle_rate: usedSprinkleRate,
+    auto_duration: String(s.duration),
+    auto_status: "completed",
+  }));
+
+  // ✅ Update states
+  setAutoLog(logs);
+  setActiveAutoSchedules(enrichedSchedule);
+
+  // ✅ Only trigger log submission if schedule is complete
+  if (schedule.every((s) => s.start && s.end)) {
     setShouldSubmitAutoLog(true);
-    setAutoFeedRate("");
-    setAutoSprinkleRate("");
-    setSchedule([{ start: "", end: "" }]);
-    setActiveAutoSchedules([]);
-    // console.log("🛑 Auto mode aborted.");
-  };
+  }
 
-  useEffect(() => {
-    if (!shouldSubmitAutoLog) return;
-    const allValid = autoLog.every(log =>
-      log.auto_start_time &&
-      log.auto_duration &&
-      log.auto_feed_rate !== null &&
-      log.auto_sprinkle_rate !== null &&
-      (log.auto_end_time || log.auto_end_time === "aborted")
-    );
-    if (autoLog.length > 0 && allValid) {
-      axios.post(`${apiUrl}/auto_feeder_post/`, autoLog)
-        .then((res) => {
-          // console.log("✅ Auto log sent successfully:", res.data);
-          setShouldSubmitAutoLog(false);
-        })
-        .catch((err) => {
-          // console.error("❌ Auto log error:", err);
-          setShouldSubmitAutoLog(false);
-        });
-    }
-  }, [shouldSubmitAutoLog, autoLog]);
+  console.log("✅ Schedule set successfully:", enrichedSchedule);
+};
 
-  useEffect(() => {
-    const tabledataone = async () => {
-      try {
-        const response = await axios.get(`${apiUrl}/auto_feeder_get`);
-        setAutoTableData(response.data);
-      } catch (err) {
-        // console.error("error fatch logs", err)
-      }
-    };
-    tabledataone();
-    const intervalId = setInterval(() => {
-      tabledataone();
-    }, 1000);
-    return () => clearInterval(intervalId);
-  }, []);
+const handleAbortAuto = () => {
+  setSchedule([{ start: '', end: '' }]);
+  setAutoFeedRate('');
+  setAutoSprinkleRate('');
+  console.log('Auto mode aborted.');
+};
 
-  // 🚨 Manual control handler
-  const handleManualControl = async (cmd) => {
-    const pad = (n) => String(n).padStart(2, '0');
+const handleSetRates = () => {
+  if (manualFeedRate && manualSprinkleRate) {
+    publishMessage('auto_feeder/BFL_FdtryA001/manual/rates', `${manualFeedRate},${manualSprinkleRate}`);
+  }
+};
 
-    const timestamp = `${pad(now.getHours())}:${pad(now.getMinutes())} ` +
-      `${pad(now.getDate())}:${pad(now.getMonth() + 1)}:${now.getFullYear()}`;
-
-    // Publish the raw cmd value ("start" or "stop") directly to MQTT
-    publishMessage('auto_feeder/BFL_FdtryA001/manual/control', cmd);
-
-    if (cmd === 'start') {
-      const entry = {
-        manual_start_time: timestamp,
-        manual_end_time: '',
-        manual_feed_rate: manualFeedRate || 0,
-        manual_sprinkle_rate: manualSprinkleRate || 0,
-
-      };
-      setManualLog((prev) => [...prev, entry]);
-    } else if (cmd === 'stop') {
-      setManualLog((prev) => {
-        const updated = [...prev];
-        const lastEntry = updated[updated.length - 1];
-
-        if (lastEntry && !lastEntry.manual_end_time) {
-          lastEntry.manual_end_time = timestamp;
-          setManualSubmitPending(true); // ✅ trigger submit
-        }
-        return updated;
-      });
-    }
-  };
-
-  // ✅ Automatically send manualLog to backend
-  useEffect(() => {
-    if (!manualSubmitPending) return;
-    const lastEntry = manualLog[manualLog.length - 1];
-    if (lastEntry && lastEntry.manual_end_time) {
-      axios
-        .post(`${apiUrl}/manual_feeder_post/`, [lastEntry])
-        .then((res) => {
-          // console.log('✅ Manual log sent successfully:', res.data);
-        })
-        .catch((err) => {
-          // console.error('❌ Manual log error:', err);
-        })
-        .finally(() => {
-          setManualSubmitPending(false); // reset flag
-        });
-    }
-  }, [manualSubmitPending, manualLog]);
-
-  // ✅ Get manual logs table
-  useEffect(() => {
-    const mannualTable = async () => {
-      try {
-        const manualres = await axios.get(`${apiUrl}/manual_feeder_get`);
-        setManualTableData(manualres.data);
-      } catch (err) {
-        // console.error('mannual error', err);
-      }
-    };
-    mannualTable();
-
-    const intervalId = setInterval(() => {
-      mannualTable();
-    }, 1000);
-
-    return () => clearInterval(intervalId);
-  }, []);
-
-  // ✅ Publish feed/sprinkle rates via MQTT
-  const handleSetRates = () => {
-    const message = `${manualFeedRate},${manualSprinkleRate}`;
-    publishMessage('auto_feeder/BFL_FdtryA001/manual/set_rates', message);
-  };
-
-  // ✅ Handle alert messages (for auto status)
-  useEffect(() => {
-    if (!alertMessage) return;
-
-    const msg = alertMessage.toLowerCase();
-
-    if (msg.startsWith('auto event')) {
-      const status = msg.split(':')[0].replace('auto event', '').trim();
-      if (['scheduled', 'running', 'ended'].includes(status)) {
-        setAutoStatus(status);
-      }
-    }
-  }, [alertMessage]);
-
-  useEffect(() => {
-    if (!alertMessage) return;
-
-    const msg = alertMessage.toLowerCase();
-
-    if (msg.startsWith('auto event')) {
-      const status = msg.split(':')[0].replace('auto event', '').trim();
-      if (['scheduled', 'running', 'ended'].includes(status)) {
-        setManualStatus(status);
-      }
-    }
-  })
-
-  // ✅ Manual abort logic (updated only this block)
-  // const handleAbortManual = () => {
-  //   const timestamp = new Date().toLocaleTimeString([], {
-  //     hour: '2-digit',
-  //     minute: '2-digit',
-  //     hour12: false,
-  //   });
-
-  //   setManualLog((prev) => {
-  //     const updated = [...prev];
-  //     const lastEntry = updated[updated.length - 1];
-
-<<<<<<< HEAD
-  //     if (lastEntry && !lastEntry.manual_end_time) {
-  //       // lastEntry.manual_end_time = 'aborted';
-  //       // lastEntry.manual_status = 'aborted';
-  //       setManualSubmitPending(true); // ✅ trigger submit only once
-  //     }
-  //     return updated;
-  //   });
-
-  //   setManualFeedRate('');
-  //   setManualSprinkleRate('');
-  //   // console.log('Manual mode aborted.');
-  // };
-=======
-      if (lastEntry && !lastEntry.manual_end_time) {
-        lastEntry.manual_end_time = 'aborted';
-        lastEntry.manual_status = 'aborted';
-        setManualSubmitPending(true); // ✅ trigger submit only once
-      }
-      return updated;
-    });
-
-    setManualFeedRate('');
-    setManualSprinkleRate('');
-    // console.log('Manual mode aborted.');
-  };
->>>>>>> 1178d4e (updated code)
+const handleManualControl = (action) => {
+  publishMessage('auto_feeder/BFL_FdtryA001/manual/control', action);
+};
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -661,7 +438,6 @@ const AutomaticFeederDashboard = () => {
 
   const getStatusColor = (status) => {
     const lower = status.toLowerCase();
-<<<<<<< HEAD
 
     if (lower.includes("running")) {
       return "bg-green-500";
@@ -676,41 +452,36 @@ const AutomaticFeederDashboard = () => {
     }
   };
 
-  const handleOptionSubmit = async () => {
-    const selectedItem = optionsData.find(
-      (item) => item.percentage === Number(selected)
-    );
+// Function to handle the feeder option submission
+const handleOptionSubmit = async () => {
+  const selectedItem = optionsData.find(
+    (item) => item.percentage === Number(selected)
+  );
 
-    if (selectedItem) {
+  if (selectedItem) {
+    try {
       const res = await axios.post(`${apiUrl}/feeder/`, {
-        "percentage": selectedItem.percentage
-      })
-      if (res.status === 201) {
-        publishMessage('auto_feeder/BFL_FdtryA001/door/set_position', `${selectedItem.point_value}`);
-        // console.log("Percentage:", selectedItem.percentage);
-        // console.log("Point Value:", selectedItem.point_value);
-      } else {
-        console.log("api related error");
-      }
-    } else {
-      console.log("No option selected or invalid selection");
-    }
-  };
-=======
->>>>>>> 1178d4e (updated code)
+        percentage: selectedItem.percentage,
+      });
 
-    if (lower.includes("running")) {
-      return "bg-green-500";
-    } else if (lower.includes("stopped")) {
-      return "bg-red-500"; // check this before 'stop'
-    } else if (lower.includes("stop")) {
-      return "bg-red-500";
-    } else if (lower.includes("schedule") || lower.includes("starting soon")) {
-      return "bg-yellow-400";
-    } else {
-      return "bg-white-50";
+      if (res.status === 201) {
+        // Publish MQTT message after successful API response
+        publishMessage(
+          "auto_feeder/BFL_FdtryA001/door/set_position",
+          `${selectedItem.point_value}`
+        );
+        console.log("Published:", selectedItem);
+      } else {
+        console.error("API returned an unexpected status:", res.status);
+      }
+    } catch (error) {
+      console.error("API call failed:", error);
     }
-  };
+  } else {
+    console.warn("No option selected or invalid selection");
+  }
+};
+
 
   return (
     <div className="flex flex-col h-full px-10">
@@ -1327,7 +1098,7 @@ const AutomaticFeederDashboard = () => {
         </div>
       </div>
     </div>
-  );
+ );
 };
 
 export default AutomaticFeederDashboard;
