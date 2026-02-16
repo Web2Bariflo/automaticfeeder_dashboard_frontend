@@ -15,6 +15,7 @@ const App = () => {
 
           {/* Protected Routes */}
           <Route element={<ProtectedRoute />}>
+          
             <Route path="/feeder" element={<AutomaticFeederDashboard />} />
           </Route>
         </Routes>

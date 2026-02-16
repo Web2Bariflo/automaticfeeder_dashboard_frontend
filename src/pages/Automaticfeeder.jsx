@@ -2,16 +2,27 @@
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { MqttContext } from '../mqttstore/MqttContext.jsx';
 import axios from 'axios';
+<<<<<<< HEAD
 // import { IoWifiSharp } from 'react-icons/io5'; 
 import { IoWifiSharp, IoBatteryFull, IoBatteryHalf, IoBatteryDead , IoArrowForwardSharp } from 'react-icons/io5';
 import { IoFlash } from "react-icons/io5";
 
+=======
+// import { IoWifiSharp } from 'react-icons/io5';
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
 const apiUrl = import.meta.env.VITE_API_URL;
 import { useNavigate } from "react-router-dom";
+import { IoWifiSharp, IoBatteryFull, IoBatteryHalf, IoBatteryDead , IoArrowForwardSharp } from 'react-icons/io5';
+import { IoFlash } from "react-icons/io5";
+
 
 
 const AutomaticFeederDashboard = () => {
+<<<<<<< HEAD
   const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage, batteryState,
+=======
+  const { publishMessage, receivedAutoData, lastMessages, receivedWifiStatus, client, isConnected, alertMessage , batteryState,
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
     acPowerStatus,
     bmsOnlineStatus,
     bmsEvents, IoBatteryCharging } = useContext(MqttContext);
@@ -53,6 +64,10 @@ const AutomaticFeederDashboard = () => {
 
   const now = new Date();
   const ALLOWED_RATES = ["1000", "2000", "3000", "4000"];
+
+    const [batteryLevel, setBatteryLevel] = useState(0);
+  const [batteryStatus, setBatteryStatus] = useState("Disconnected");
+  const [visibleEvent, setVisibleEvent] = useState(null);
 
 
   useEffect(() => {
@@ -126,10 +141,16 @@ const AutomaticFeederDashboard = () => {
     return () => clearTimeout(timer);
   }, [receivedWifiStatus]);
 
+// battery part ----
 
+<<<<<<< HEAD
   // battery
 
   const getBatteryLevel = (state) => {
+=======
+
+ const getBatteryLevel = (state) => {
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
     switch (state) {
       case "discharged": return 10;
       case "idle": return 50;
@@ -204,6 +225,40 @@ const AutomaticFeederDashboard = () => {
     }
   }, [bmsEvents]);
 
+<<<<<<< HEAD
+=======
+
+
+    // ✅ Battery topic subscription and message handling
+  useEffect(() => {
+    if (!client || !isConnected) return;
+
+    // Subscribe to battery topic
+    client.subscribe("auto_feeder/BFL_FdtryA001/system/battery");
+
+    const handleBatteryMessage = (topic, payload) => {
+      if (topic === "auto_feeder/BFL_FdtryA001/system/battery") {
+        try {
+          const message = JSON.parse(payload.toString());
+          setBatteryLevel(message.level || 0);
+          setBatteryStatus(message.status || "Disconnected");
+        } catch {
+          const level = parseInt(payload.toString());
+          if (!isNaN(level)) setBatteryLevel(level);
+          setBatteryStatus("Connected");
+        }
+      }
+    };
+
+    client.on("message", handleBatteryMessage);
+    return () => {
+      client.removeListener("message", handleBatteryMessage);
+    };
+  }, [client, isConnected]);
+
+
+// ----
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
   useEffect(() => {
     if (receivedAutoData && receivedAutoData.feedRate && receivedAutoData.sprinkleRate) {
       setAutoFeedRate(receivedAutoData.feedRate);
@@ -505,6 +560,7 @@ const handleOptionSubmit = async () => {
         {/* Top Section: Mobile = vertical | Tablet+ = overlayed absolute */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 relative w-full">
 
+<<<<<<< HEAD
           {/* Status & Wi-Fi Row (only mobile) */}
           <div className="flex justify-between sm:block">
             {/* Status Indicator on LEFT */}
@@ -514,6 +570,12 @@ const handleOptionSubmit = async () => {
   {/* Status Dot */}
   <span
     className={`w-3 h-3 rounded-full ${
+=======
+<div className="flex items-center justify-center gap-1 bg-gray-300 px-2 py-1 rounded shadow mt-6 w-fit sm:w-auto whitespace-nowrap">
+  {/* Status Dot */}
+  <span
+    className={`w-3 h-3 rounded-full flex-shrink-0 ${
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
       cycleStatus === "complete"
         ? "bg-green-600"
         : cycleStatus === "incomplete"
@@ -531,11 +593,20 @@ const handleOptionSubmit = async () => {
   <span className="flex items-center gap-1 text-sm font-semibold text-gray-700 capitalize">
     {cycleStatus === null || cycleStatus === "null" ? "Select Mode" : cycleStatus}
     {(cycleStatus === null || cycleStatus === "null") && (
+<<<<<<< HEAD
       <IoArrowForwardSharp className="text-gray-700 text-sm" />
+=======
+      <IoArrowForwardSharp className="text-gray-700 text-[14px] flex-shrink-0" />
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
     )}
   </span>
 </div>
 
+<<<<<<< HEAD
+=======
+
+
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
 
             {/* Wi-Fi Status (mobile right side) */}
             {/* 📢 Floating Event Message (Top-right, above both Wi-Fi and Battery) */}
@@ -593,11 +664,14 @@ const handleOptionSubmit = async () => {
       : "Unknown"}
   </span>
 </div>
+<<<<<<< HEAD
 
 
 
 
           </div>
+=======
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
 
 
 
@@ -625,8 +699,14 @@ const handleOptionSubmit = async () => {
                 Manual
               </button>
 
+<<<<<<< HEAD
 
               {/* 📢 Floating Event Message (Top-Right Corner) */}
+=======
+            </div>
+            {/* Wi-Fi Status (desktop only) */}
+   {/* 📢 Floating Event Message (Top-Right Corner) */}
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
               {visibleEvent && (
                 <div
                   key={visibleEvent.message}
@@ -638,7 +718,11 @@ const handleOptionSubmit = async () => {
 
 
               {/* Wi-Fi Status (desktop only) */}
+<<<<<<< HEAD
               <div className="hidden sm:flex absolute right-4 items-center gap-1 px-2 py-1 rounded">
+=======
+              <div className="hidden sm:flex absolute right-1 items-center gap-1 px-0 py-1 rounded mt-2">
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
 
                 {/* ✅ Status Section (Wi-Fi + Battery side-by-side) */}
                 <div className="relative flex flex-col items-center px-3 py-1.5 rounded-full text-gray-700">
@@ -685,10 +769,14 @@ const handleOptionSubmit = async () => {
                       : "Unknown"}
                   </span>
                 </div>
+<<<<<<< HEAD
 
               </div>
             </div>
+=======
+>>>>>>> 4e285e5ab9d058c09a2834703c4754d384f322a1
           </div>
+        </div>
         </div>
         <button
           className="logOut ml-auto bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded flex me-4"
